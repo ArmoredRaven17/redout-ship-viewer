@@ -9,10 +9,10 @@
     --cut: polygon(9px 0, 100% 0, 100% calc(100% - 9px), calc(100% - 9px) 100%, 0 100%, 0 9px); }
   * { box-sizing:border-box; }
   /* The game's own fonts, copied out of its pak by build.py; one weight each, so every weight maps to it. */
-  @font-face { font-family:"Redout DIN"; src:url(data/fonts/dnc47.otf) format("opentype"); font-weight:100 900; font-display:swap; }
+  @font-face { font-family:"Redout UI"; src:url(data/fonts/roboto-bc.ttf) format("truetype"); font-weight:100 900; font-display:swap; }
   @font-face { font-family:"Redout Mono"; src:url(data/fonts/monoid.ttf) format("truetype"); font-weight:100 900; font-display:swap; }
   @font-face { font-family:"Redout HUD"; src:url(data/fonts/hud.ttf) format("truetype"); font-weight:100 900; font-display:swap; }
-  :root { --ui:"Redout DIN", "Segoe UI", system-ui, sans-serif; --mono:"Redout Mono", ui-monospace, Consolas, monospace; }
+  :root { --ui:"Redout UI", "Segoe UI", system-ui, sans-serif; --mono:"Redout Mono", ui-monospace, Consolas, monospace; }
   html, body { height:100%; margin:0; background:var(--bg); color:var(--text); font:16px/1.3 var(--ui); overflow:hidden; }
   button { font:inherit; cursor:pointer; border:0; transition:background-color .25s, color .25s; }
   #app { display:grid; grid-template-columns:270px 1fr; height:100%; }
@@ -109,7 +109,7 @@
   #modes button.on { background:var(--accent); color:var(--ink); box-shadow:none; }
   #modes button:focus-visible { outline:1px solid var(--accent); outline-offset:2px; }
   #help { position:absolute; left:24px; bottom:14px; color:var(--dim); font-size:14px; text-transform:uppercase; letter-spacing:.1em; pointer-events:none; white-space:nowrap; }
-  @media (max-width:1080px) { #help { display:none; } }
+  @media (max-width:1080px) { #help { display:none; } #hud .team { font-size:0; } }      /* narrow: the class tabs would cover the team name, so only its logo stays */
   #motion { position:absolute; left:50%; bottom:40px; transform:translateX(-50%); display:flex; flex-direction:column; align-items:center; gap:8px; width:max-content; max-width:96%; }
   #speedo { width:230px; text-align:center; color:var(--dim); text-transform:uppercase; letter-spacing:.12em; font-size:13px; text-shadow:0 1px 3px #000; }
   #speedo b { display:block; font:400 76px/.9 "Redout HUD", var(--mono); color:var(--text); letter-spacing:0; font-variant-numeric:tabular-nums; }
@@ -486,7 +486,7 @@ function renderTeams() { const el = $('teams'); el.innerHTML = '';
     const im = document.createElement('img'); im.src = t.logo; im.alt = ''; b.append(im, t.name); b.onclick = () => select(i, cls); el.appendChild(b); }); }
 function renderClasses() { const el = $('classes'); el.innerHTML = '';
   TEAMS[teamIdx].ships.forEach(s => { const b = document.createElement('button'); b.className = s.cls === cls ? 'on' : '';
-    b.innerHTML = `<b>${s.roman}</b><span></span>`; b.lastChild.textContent = s.name; b.title = `${s.name} (class ${s.roman})`; b.onclick = () => select(teamIdx, s.cls); el.appendChild(b); }); }
+    b.innerHTML = `<b>${s.roman}</b><span></span>`; b.lastChild.textContent = /^G[TX]\w* /.test(s.name) ? s.name.split(' ')[0] : s.name; b.title = `${s.name} (class ${s.roman})`; b.onclick = () => select(teamIdx, s.cls); el.appendChild(b); }); }
 const dlcNote = x => (x.dlc ? ` · ${x.dlc} DLC` : '') + (x.platform ? ` · ${x.platform} only` : '') + (x.unlisted ? ' · not in the game\'s skin table' : '');
 function defaultColours(l) {  // the colours the game gives this skin by default, else the material's own
   return l.colours || { base: l.base.c, a: l.a.c, lines: l.lines.c, cockpit: l.cockpit.c, gbase: (l.base.g || {}).c, ga: (l.a.g || {}).c }; }

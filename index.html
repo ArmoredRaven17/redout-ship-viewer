@@ -408,7 +408,7 @@ function rigPose(R, ctl, sec, dt) { const { rig, ref, n, q, t } = R;
 // ---------- state ----------
 let P, BG, SH, GR, SIL, THR, RIB, tube = null, model = null, maskTex = null, whiteTex;
 let teamIdx = 0, cls = 1, liveryIdx = 0, colourIdx = -1, spin = false;
-let yaw = 2.5, pitch = .32, dist = 3.3, lastT = 0, loadToken = 0;
+let yaw = 4.0, pitch = .2, dist = 3.6, lastT = 0, loadToken = 0;
 const scriptLoads = {};
 function loadScript(src) { return scriptLoads[src] || (scriptLoads[src] = new Promise((ok, no) => { const s = document.createElement('script');
   s.src = src; s.onload = ok; s.onerror = () => { delete scriptLoads[src]; no(new Error('Could not load ' + src)); }; document.head.appendChild(s); })); }

@@ -1,0 +1,8 @@
+# Only what the page loads is published.
+/*
+!/.gitignore
+!/.nojekyll
+!/index.html
+!/data/
+# DIN Condensed is a commercial ParaType font: not published. The page falls back to a system font.
+/data/fonts/dnc47.otf

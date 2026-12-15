@@ -1,0 +1,801 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Redout ship viewer</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --bg:#090b10; --panel:#0e1219; --text:#e6ebf2; --dim:#7f8a9c; --accent:#ff3d2e; --a:255,61,46; --ink:#0a0c10;
+    --cut: polygon(9px 0, 100% 0, 100% calc(100% - 9px), calc(100% - 9px) 100%, 0 100%, 0 9px); }
+  * { box-sizing:border-box; }
+  /* The game's own fonts, copied out of its pak by build.py; one weight each, so every weight maps to it. */
+  @font-face { font-family:"Redout DIN"; src:url(data/fonts/dnc47.otf) format("opentype"); font-weight:100 900; font-display:swap; }
+  @font-face { font-family:"Redout Mono"; src:url(data/fonts/monoid.ttf) format("truetype"); font-weight:100 900; font-display:swap; }
+  @font-face { font-family:"Redout HUD"; src:url(data/fonts/hud.ttf) format("truetype"); font-weight:100 900; font-display:swap; }
+  :root { --ui:"Redout DIN", "Segoe UI", system-ui, sans-serif; --mono:"Redout Mono", ui-monospace, Consolas, monospace; }
+  html, body { height:100%; margin:0; background:var(--bg); color:var(--text); font:16px/1.3 var(--ui); overflow:hidden; }
+  button { font:inherit; cursor:pointer; border:0; transition:background-color .25s, color .25s; }
+  #app { display:grid; grid-template-columns:270px 1fr; height:100%; }
+  aside { background:linear-gradient(180deg, rgba(var(--a),.09), transparent 38%), var(--panel); border-right:1px solid rgba(var(--a),.4);
+    display:flex; flex-direction:column; min-height:0; overflow-y:auto; transition:border-color .3s; }
+  h1 { margin:0; padding:16px 16px 12px; color:var(--accent); font:400 23px/1 var(--ui); letter-spacing:.16em;
+    text-transform:uppercase; display:flex; align-items:center; gap:10px; }
+  h1::before { content:""; width:5px; height:22px; background:var(--accent); transform:skewX(-14deg); }
+  .opts { margin-top:auto; border-top:1px solid rgba(var(--a),.25); padding:10px 16px 10px; display:grid; gap:4px; color:var(--dim); font-size:15px; text-transform:uppercase; letter-spacing:.08em; }
+  .opts label { display:flex; gap:8px; align-items:center; cursor:pointer; }
+  .opts input { appearance:none; -webkit-appearance:none; flex:none; margin:0; width:34px; height:14px; background:rgba(255,255,255,.08); position:relative; cursor:pointer;
+    clip-path:polygon(5px 0, 100% 0, calc(100% - 5px) 100%, 0 100%); transition:background-color .25s; }
+  .opts input::after { content:""; position:absolute; top:3px; bottom:3px; left:6px; width:10px; background:rgba(var(--a),.6); transform:skewX(-20deg); transition:transform .15s, background-color .25s; }
+  .opts label:hover { color:var(--text); }
+  .opts label:hover input:not(:checked) { background:rgba(var(--a),.18); }
+  .opts input:checked { background:var(--accent); }
+  .opts input:checked::after { transform:translateX(12px) skewX(-20deg); background:var(--ink); }
+  .opts label:has(input:focus-visible) { outline:1px solid var(--accent); outline-offset:2px; }
+  @media (prefers-reduced-motion: reduce) { .opts input, .opts input::after { transition:none; } }
+  h2 { margin:14px 16px 6px; font:400 14px/1 var(--ui); color:var(--dim); letter-spacing:.14em; text-transform:uppercase; }
+  #teams { padding:0 12px; display:grid; gap:3px; }
+  #teams button { display:flex; align-items:center; gap:10px; width:100%; text-align:left; background:rgba(255,255,255,.035); color:var(--text);
+    padding:5px 12px 5px 14px; clip-path:var(--cut); position:relative; min-height:38px; font-weight:600; letter-spacing:.04em; }
+  #teams button::before { content:""; position:absolute; left:0; top:0; bottom:0; width:4px; background:rgba(var(--a),.35); }
+  #teams button:hover { background:rgba(var(--a),.16); }
+  #teams button.on { background:rgba(var(--a),.28); }
+  #teams button.on::before { background:var(--accent); }
+  #teams img { width:44px; height:28px; object-fit:contain; flex:none; }
+  #classes { position:absolute; right:20px; top:20px; display:grid; grid-template-columns:repeat(4, 92px); gap:3px; }
+  #classes button { background:rgba(255,255,255,.05); color:var(--dim); padding:7px 2px 6px; text-align:center; display:grid; gap:1px;
+    clip-path:polygon(7px 0, 100% 0, calc(100% - 7px) 100%, 0 100%); }
+  #classes button b { font-size:19px; color:var(--text); }
+  #classes button span { font-size:13px; letter-spacing:.04em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; padding:0 6px; }
+  #classes button:hover { color:var(--text); }
+  #classes button.on { background:var(--accent); color:var(--ink); } #classes button.on b { color:var(--ink); }
+  #look { display:grid; gap:3px; padding:0 12px 14px; }
+  #look button { display:grid; grid-template-columns:1fr auto; align-items:center; gap:2px 10px; text-align:left; background:rgba(255,255,255,.035); color:var(--text);
+    padding:8px 12px 8px 14px; clip-path:var(--cut); position:relative; min-height:46px; }
+  #look button::before { content:""; position:absolute; left:0; top:0; bottom:0; width:4px; background:rgba(var(--a),.35); }
+  #look button:hover { background:rgba(var(--a),.16); } #look button:hover::before { background:var(--accent); }
+  #look button span { grid-column:1; color:var(--dim); font-size:13px; letter-spacing:.14em; text-transform:uppercase; }
+  #look button b { grid-column:1; font-weight:600; letter-spacing:.05em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #look button em { grid-column:2; grid-row:1 / span 2; font-style:normal; color:var(--accent); font-size:13px; letter-spacing:.12em; text-transform:uppercase; }
+  .sw { display:grid; grid-template-columns:5fr 4fr 2fr 2fr; height:8px; } .sw s { display:block; }
+  #look .sw { grid-column:1 / span 2; margin-top:4px; }
+  #modal { position:fixed; inset:0; z-index:10; background:rgba(4,5,8,.78); display:grid; place-items:center; padding:24px; }
+  #modal[hidden] { display:none; }
+  #modal .box { width:min(1180px, 100%); max-height:calc(100vh - 48px); min-height:0; display:flex; flex-direction:column; background:var(--panel); border:1px solid rgba(var(--a),.45);
+    box-shadow:0 20px 80px rgba(0,0,0,.6); }
+  #modal header { flex:none; display:flex; align-items:baseline; gap:14px; padding:14px 18px 12px; border-bottom:1px solid rgba(var(--a),.25); }
+  #modal header b { color:var(--accent); font:400 21px/1 var(--ui); letter-spacing:.16em; text-transform:uppercase; }
+  #modal header span { color:var(--dim); font-size:15px; flex:1; }
+  #mclose { background:rgba(255,255,255,.07); color:var(--text); padding:6px 14px; text-transform:uppercase; letter-spacing:.1em; font-size:14px;
+    clip-path:polygon(7px 0, 100% 0, calc(100% - 7px) 100%, 0 100%); }
+  #mclose:hover { background:var(--accent); color:var(--ink); }
+  #mgrid { overflow-y:auto; min-height:0; flex:1 1 auto; overscroll-behavior:contain; padding:14px 18px 18px; display:grid; gap:8px; grid-template-columns:repeat(auto-fill, minmax(200px, 1fr)); }
+  #mgrid.colour { grid-template-columns:repeat(auto-fill, minmax(168px, 1fr)); }
+  #mgrid button { background:rgba(255,255,255,.035); color:var(--text); padding:0; text-align:left; display:block; clip-path:var(--cut); outline-offset:-2px; }
+  #mgrid button:hover { background:rgba(var(--a),.18); }
+  #mgrid button.on { outline:2px solid var(--accent); }
+  #mgrid .pic { aspect-ratio:8 / 5; background:#0b0e14; display:block; }
+  #mgrid .pic canvas { width:100%; height:100%; display:block; }
+  #mgrid .cap { display:flex; align-items:baseline; gap:8px; padding:6px 10px 7px; }
+  #mgrid .cap b { font-weight:600; letter-spacing:.05em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; flex:1; }
+  #mgrid .cap em { font-style:normal; color:var(--dim); font-size:13px; text-transform:uppercase; letter-spacing:.08em; white-space:nowrap; }
+  #mgrid button.on .cap b { color:var(--accent); }
+  main { position:relative; min-width:0; }
+  #c { position:absolute; inset:0; width:100%; height:100%; display:block; cursor:grab; touch-action:none; }
+  #c:active { cursor:grabbing; }
+  #hud { position:absolute; left:26px; top:22px; pointer-events:none; }
+  #hud .team { display:flex; align-items:center; gap:12px; color:var(--dim); text-transform:uppercase; letter-spacing:.16em; font-size:15px; }
+  #hud .team img { height:44px; max-width:110px; object-fit:contain; }
+  #hud .name { font:400 58px/1 var(--ui); letter-spacing:.03em; text-transform:uppercase; margin-top:8px; }
+  #hud .sub { color:var(--accent); font-weight:600; letter-spacing:.14em; text-transform:uppercase; margin-top:4px; transition:color .3s; }
+  #hud .stats { color:var(--dim); font-size:15px; margin-top:8px; letter-spacing:.04em; } #hud .stats b { color:var(--text); font-weight:600; }
+  #fe { margin-top:14px; width:400px; display:grid; gap:5px; font-size:14px; color:var(--dim); text-transform:uppercase; letter-spacing:.08em; }
+  #fe:empty { display:none; }
+  #fe .row { display:grid; grid-template-columns:150px 1fr 118px; gap:8px; align-items:center; }
+  #fe .row span:first-child { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #fe .bar { height:6px; background:rgba(255,255,255,.08); clip-path:polygon(3px 0, 100% 0, calc(100% - 3px) 100%, 0 100%); }
+  #fe .bar { position:relative; } #fe .bar i { position:absolute; left:0; top:0; height:100%; background:var(--accent); transition:width .25s, background .25s; }
+  #fe .bar i.up { background:rgba(var(--a),.4); }
+  #fe .num { font-family:var(--mono); font-size:11px; letter-spacing:0; }
+  #fe .head { font-size:13px; letter-spacing:.1em; padding-bottom:4px; margin-bottom:2px; border-bottom:1px solid rgba(var(--a),.25); }
+  #fe .head .num { color:var(--dim); font-family:inherit; font-size:inherit; letter-spacing:inherit; }
+  #fe .key { display:flex; align-items:center; gap:5px; white-space:nowrap; }
+  #fe .key i { flex:none; width:10px; height:6px; background:var(--accent); } #fe .key i.up { background:rgba(var(--a),.4); margin-left:6px; }
+  #fe .num { color:var(--text); text-align:right; font-variant-numeric:tabular-nums; }
+  #fe p { margin:6px 0 0; text-transform:none; letter-spacing:0; font-size:14px; line-height:1.45; }
+  #modes { display:flex; gap:4px; flex-wrap:nowrap; justify-content:center; }
+  #modes button { background:rgba(12,15,21,.82); color:var(--dim); padding:6px 11px 5px; font-size:14px; text-transform:uppercase; letter-spacing:.06em; white-space:nowrap;
+    clip-path:polygon(7px 0, 100% 0, calc(100% - 7px) 100%, 0 100%); box-shadow:inset 0 -2px 0 rgba(var(--a),.3); }
+  #modes button:hover { color:var(--text); background:rgba(var(--a),.18); }
+  #modes button.on { background:var(--accent); color:var(--ink); box-shadow:none; }
+  #modes button:focus-visible { outline:1px solid var(--accent); outline-offset:2px; }
+  #help { position:absolute; left:24px; bottom:14px; color:var(--dim); font-size:14px; text-transform:uppercase; letter-spacing:.1em; pointer-events:none; white-space:nowrap; }
+  @media (max-width:1080px) { #help { display:none; } }
+  #motion { position:absolute; left:50%; bottom:40px; transform:translateX(-50%); display:flex; flex-direction:column; align-items:center; gap:8px; width:max-content; max-width:96%; }
+  #speedo { width:230px; text-align:center; color:var(--dim); text-transform:uppercase; letter-spacing:.12em; font-size:13px; text-shadow:0 1px 3px #000; }
+  #speedo b { display:block; font:400 76px/.9 "Redout HUD", var(--mono); color:var(--text); letter-spacing:0; font-variant-numeric:tabular-nums; }
+  #speedo .bar { display:block; height:5px; margin:6px 0 5px; background:rgba(255,255,255,.08); clip-path:polygon(4px 0, 100% 0, calc(100% - 4px) 100%, 0 100%); }
+  #speedo .bar i { display:block; height:100%; width:0; background:var(--accent); }
+  #aboutLink { position:absolute; right:20px; bottom:14px; color:var(--dim); font-size:14px; text-transform:uppercase; letter-spacing:.12em; text-decoration:none; border-bottom:1px solid rgba(var(--a),.5); padding-bottom:1px; }
+  #aboutLink:hover, #aboutLink:focus-visible { color:var(--text); border-color:var(--accent); outline:none; }
+  #about { width:min(460px, calc(100vw - 40px)); background:#0e1219; color:var(--text); border:1px solid rgba(var(--a),.5); border-radius:3px; padding:20px 22px 16px; font-size:16px; line-height:1.45; letter-spacing:.02em; }
+  #about::backdrop { background:rgba(0,0,0,.6); }
+  #about h2 { margin:0 0 10px; font-size:19px; text-transform:uppercase; letter-spacing:.1em; color:var(--accent); }
+  #about p { margin:0 0 10px; color:var(--dim); } #about b { color:var(--text); font-weight:400; }
+  #about form { text-align:right; margin:4px 0 0; }
+  #about button { background:var(--accent); color:var(--ink); padding:6px 14px; text-transform:uppercase; letter-spacing:.1em; font-size:14px; }
+  @media (max-width:760px) { #help { display:none; } #speedo b { font-size:40px; } #motion { bottom:64px; max-width:96%; } }
+</style>
+</head>
+<body>
+<div id="app">
+  <aside>
+    <h1>Redout</h1>
+    <h2>Team</h2><div id="teams"></div>
+    <h2>Look</h2><div id="look"><button id="pickSkin" title="Choose a skin"><span>Skin</span><b></b><em>Change</em></button><button id="pickColour" title="Choose a colour"><span>Colour</span><b></b><em>Change</em><i class="sw"></i></button></div>
+    <div class="opts">
+      <label><input type="checkbox" role="switch" id="oSpin"> Spin</label>
+      <label><input type="checkbox" role="switch" id="oTex" checked> Textures</label>
+      <label><input type="checkbox" role="switch" id="oEnv" checked> Reflections</label>
+      <label><input type="checkbox" role="switch" id="oGlow" checked> Lights &amp; glass</label>
+      <label><input type="checkbox" role="switch" id="oThrust" checked> Engine thrust</label>
+      <label><input type="checkbox" role="switch" id="oHover" checked> Hover height</label>
+      <label><input type="checkbox" role="switch" id="oTurbo"> Turbo boost</label>
+      <label><input type="checkbox" role="switch" id="oAnim" checked> Flaps &amp; turbines</label>
+      <label><input type="checkbox" role="switch" id="oShield"> Shield</label>
+      <label><input type="checkbox" role="switch" id="oFloor" checked> Grid floor</label>
+      <label><input type="checkbox" role="switch" id="oWire"> Wireframe</label>
+    </div>
+  </aside>
+  <main>
+    <canvas id="c"></canvas>
+    <div id="hud"><div class="team"><img id="logo" alt=""><span id="team"></span></div><div class="name" id="name"></div><div class="sub" id="sub"></div><div class="stats" id="stats"></div><div id="fe"></div></div>
+    
+    <div id="help">Drag to orbit · right-drag to pan · scroll to zoom · ← → skin · ↑ ↓ colour · Shift ← → class · Shift ↑ ↓ team</div>
+    <div id="classes"></div>
+    <div id="motion"><div id="speedo"><b id="spd">0</b><span class="bar"><i id="spdBar"></i></span><span id="spdCap"></span></div><div id="modes" role="group" aria-label="Motion"></div></div>
+    <a id="aboutLink" href="#" role="button">About</a>
+    <dialog id="about">
+      <h2>About this viewer</h2>
+      <p><b>Unofficial.</b> This is a fan-made tool. It is not affiliated with, endorsed by or supported by 34BigThings or anyone else behind Redout.</p>
+      <p><b>Game assets.</b> The ship models, textures, logos, fonts and statistics shown here are read from the files of Redout. They remain the property of their owners. Redout and the team names and logos are trademarks of their respective owners.</p>
+      <p><b>AI.</b> The viewer and the scripts that read the game files were written with the help of an AI assistant (Claude, by Anthropic). Where a rendering detail could not be read from the game files it was inferred, so the ships may not match the game exactly.</p>
+      <form method="dialog"><button>Close</button></form>
+    </dialog>
+    <div id="msg"></div>
+  </main>
+</div>
+<div id="modal" hidden><div class="box" role="dialog" aria-modal="true" aria-labelledby="mtitle"><header><b id="mtitle"></b><span id="msub"></span><button id="mclose">Close</button></header><div id="mgrid"></div></div></div>
+<script>
+var TEAMS = [], PALETTES = [], SHIPS = {}, MASKS = {}, TURBO = [], BOLTS = {};
+function REDOUT_INDEX(t) { TEAMS = t.teams; PALETTES = t.palettes; TURBO = t.turbo || []; }
+function REDOUT_SHIP(s) { SHIPS[s.id] = s; }
+function REDOUT_MASK(m) { MASKS[m.id] = m.url; }
+</script>
+<script src="data/index.js" onerror="void 0"></script>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const canvas = $('c');
+const gl = canvas.getContext('webgl2', { antialias: true, alpha: false });
+function fail(t) { $('msg').textContent = t; }
+
+// ---------- shaders ----------
+const VS = `#version 300 es
+layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNrm; layout(location=2) in vec2 aUv0; layout(location=3) in vec2 aUv1;
+layout(location=4) in vec4 aBi; layout(location=5) in vec4 aBw;
+uniform mat4 uVP; uniform mat4 uM; uniform mat4 uB[56]; uniform int uSkin;
+out vec3 vPos; out vec3 vNrm; out vec2 vUv0; out vec2 vUv1;
+void main() { vec4 p = vec4(aPos, 1.); vec3 n = aNrm;
+  if (uSkin == 1) { mat4 S = uB[int(aBi.x)] * aBw.x + uB[int(aBi.y)] * aBw.y + uB[int(aBi.z)] * aBw.z + uB[int(aBi.w)] * aBw.w; p = S * p; n = mat3(S) * n; }
+  vec4 w = uM * p; vPos = w.xyz; vNrm = mat3(uM) * n; vUv0 = aUv0; vUv1 = aUv1; gl_Position = uVP * w; }`;
+
+// Paint: the game's ship material is a four-way colour mask (uv set 0) over an
+// ambient-occlusion map (uv set 1). Mask channels are read as distance fields
+// when the livery's "Valve DFV" switches are on.
+const FS = `#version 300 es
+precision highp float;
+in vec3 vPos; in vec3 vNrm; in vec2 vUv0; in vec2 vUv1;
+uniform sampler2D uMask, uAO, uBoltA, uBoltB;
+uniform vec2 uBoltF; uniform vec4 uBoltCA, uBoltCB;
+uniform vec3 uCellA, uCellB, uCellC, uCellV; uniform vec4 uCellSA, uCellSC; uniform vec4 uCellP;   // energy cells: colours x emission, B values + offset, A and C scale + speed, C offset / pulse speed / pulse bias   // lightning layer colour x emission, and its current frame (of four across the texture)
+uniform vec3 uEye;
+uniform int uKind;            // 0 paint, 1 emissive, 2 energy shield, 3 flat colour
+uniform int uView;            // 0 paint, 1 mask, 2 AO, 3 plain
+uniform vec3 uCol[4];         // base, metal A, lines, cockpit (linear)
+uniform vec3 uPbr[4];         // metallic, specular, roughness
+uniform vec4 uGrad[2];        // gradient colour + on flag, for base and metal A
+uniform vec2 uGradP[2];       // shift, hardness
+uniform vec2 uDfv; uniform float uAoAmt, uEnvAmt;
+uniform vec3 uEmit; uniform float uPower, uOpacity, uFres, uTime;
+out vec4 o;
+
+vec3 env(vec3 d, float rough) {          // studio: dark floor, soft sky, two strip lights
+  float h = d.y;
+  vec3 sky = mix(vec3(.05, .055, .075), vec3(.5, .56, .7), smoothstep(-.05, 1., h));
+  vec3 gnd = mix(vec3(.012, .012, .015), vec3(.07, .07, .08), smoothstep(-1., -.2, h) * (1. - smoothstep(-.2, 0., h)));
+  vec3 c = mix(gnd, sky, smoothstep(-.25 - rough * .5, .12 + rough * .5, h));
+  float w = mix(.045, .5, rough);
+  float top = smoothstep(.72 - w, .9, h) * (1. - rough * .55);
+  float az = atan(d.x, -d.z);
+  float strip = exp(-pow((h - .22) / (.10 + w), 2.)) * (.55 + .45 * cos(az * 2. + .6)) * (1. - rough * .6);
+  c += vec3(2.6, 2.5, 2.35) * top + vec3(1.3, 1.4, 1.6) * strip;
+  return c;
+}
+float ggx(float nh, float a) { float a2 = a * a, d = nh * nh * (a2 - 1.) + 1.; return a2 / (3.14159 * d * d); }
+vec3 tone(vec3 c) { c *= .95; return clamp((c * (2.51 * c + .03)) / (c * (2.43 * c + .59) + .14), 0., 1.); }
+float df(float v, float on) { float w = max(fwidth(v) * .75, .004); return mix(v, smoothstep(.5 - w, .5 + w, v), on); }
+float gstep(float g, vec2 p) { return clamp((g - p.x) * p.y + .5, 0., 1.); }
+
+void main() {
+  vec3 V = normalize(uEye - vPos), N = normalize(vNrm);
+  if (dot(N, V) < 0.) N = -N;
+  float nv = max(dot(N, V), 1e-3);
+  if (uKind == 4) { vec3 c = pow(texture(uBoltA, vec2((vUv0.x + uBoltCA.w) * .25, vUv0.y)).r, uBoltF.x) * uBoltCA.rgb + pow(texture(uBoltB, vec2((vUv0.x + uBoltCB.w) * .25, vUv0.y)).r, uBoltF.y) * uBoltCB.rgb;      // Glow Fade thins the halo round each arc
+    o = vec4(pow(tone(c), vec3(1. / 2.2)), 0.); return; }      // lightning: additive flip-book
+  if (uKind == 5) {      // energy cells: colour A and C drift over the crystal texture, B picks out its facets, and the whole pulses
+    float a = texture(uBoltA, vUv0 * uCellSA.xy + uTime * uCellSA.zw).r, b = clamp(mix(uCellV.x, uCellV.y, texture(uBoltA, vUv0).g) + uCellV.z, 0., 1.);
+    float c = clamp(texture(uBoltA, vUv0 * uCellSC.xy + uTime * uCellSC.zw).b - uCellP.x, 0., 1.);
+    float pulse = (.5 + .5 * sin(uTime * uCellP.y * 6.2832) + uCellP.z) / (1. + uCellP.z);
+    o = vec4(pow(tone((uCellA * a + uCellB * b + uCellC * c) * pulse * .6), vec3(1. / 2.2)), 1.); return; }
+  if (uKind == 3) { o = vec4(uEmit, 1.); return; }      // wireframe: flat fill and lines
+  if (uKind == 1) {
+    float k = clamp(uPower / 10., 0., 1.);          // brighter parts burn towards white, keeping their hue
+    vec3 c = mix(uEmit, vec3(1.), .08 + .22 * k) * (.9 + .1 * nv);
+    o = vec4(pow(clamp(c, 0., 1.), vec3(1. / 2.2)), 1.); return;
+  }
+  if (uKind == 2) {
+    float f = pow(1. - nv, uFres);
+    vec3 c = mix(uEmit, vec3(1.), f * .35) * (.55 + f * .6);
+    o = vec4(pow(clamp(c, 0., 1.), vec3(1. / 2.2)), 1.) * clamp(uOpacity + f * .85, 0., 1.); return;
+  }
+  vec4 m = texture(uMask, vUv0);
+  m.rgb = vec3(df(m.r, uDfv.x), df(m.g, uDfv.x), df(m.b, uDfv.x)); m.a = df(m.a, uDfv.y);
+  float ao = pow(texture(uAO, vUv1).r, 2.2);
+  if (uView == 1) { o = vec4(mix(vec3(.04), m.rgb + (1. - max(m.r, max(m.g, m.b))) * .16, m.a), 1.); return; }
+  if (uView == 2) { o = vec4(vec3(pow(ao, 1. / 2.2)), 1.); return; }
+  vec3 cb = uCol[0], ca = uCol[1];
+  cb = mix(cb, uGrad[0].rgb, gstep(vUv0.y, uGradP[0]) * uGrad[0].a);
+  ca = mix(ca, uGrad[1].rgb, gstep(vUv0.y, uGradP[1]) * uGrad[1].a);
+  vec3 col = cb, pbr = uPbr[0];
+  col = mix(col, ca, m.g);      pbr = mix(pbr, uPbr[1], m.g);
+  col = mix(col, uCol[2], m.r); pbr = mix(pbr, uPbr[2], m.r);
+  col = mix(col, uCol[3], m.b); pbr = mix(pbr, uPbr[3], m.b);
+  col = mix(vec3(.012), col, m.a); pbr = mix(vec3(.6, .5, .5), pbr, m.a);   // alpha 0: unpainted mechanical parts
+  if (uView == 3) { col = vec3(.5); pbr = vec3(0., .5, .55); }
+  ao = mix(1., ao, uAoAmt);
+  float metal = pbr.x, rough = clamp(pbr.z, .06, 1.), a = rough * rough;
+  vec3 F0 = mix(vec3(.08 * pbr.y), col, metal), diff = col * (1. - metal);
+  vec3 R = reflect(-V, N);
+  vec3 F = F0 + (max(vec3(1. - rough), F0) - F0) * pow(1. - nv, 5.);
+  float so = clamp(pow(nv + ao, 2.) - 1. + ao, 0., 1.);
+  vec3 c = diff * mix(vec3(.03, .03, .04), vec3(.24, .27, .34), N.y * .5 + .5) * ao + env(R, rough) * F * so * uEnvAmt;
+  vec3 L[2] = vec3[2](normalize(vec3(.45, .85, .5)), normalize(vec3(-.7, .35, -.55)));
+  vec3 LC[2] = vec3[2](vec3(3.4, 3.25, 3.0), vec3(.5, .62, .95));
+  for (int i = 0; i < 2; i++) {
+    float nl = max(dot(N, L[i]), 0.); vec3 H = normalize(L[i] + V);
+    float nh = max(dot(N, H), 0.), k = (rough + 1.) * (rough + 1.) / 8.;
+    float vis = 1. / ((nl * (1. - k) + k) * (nv * (1. - k) + k) * 4.);
+    vec3 Fl = F0 + (1. - F0) * pow(1. - max(dot(H, V), 0.), 5.);
+    c += (diff / 3.14159 + Fl * min(ggx(nh, a) * vis, 30.)) * LC[i] * nl * mix(1., ao, .6);
+  }
+  o = vec4(pow(tone(c), vec3(1. / 2.2)), 1.);
+}`;
+
+const BG_VS = `#version 300 es
+out vec2 v; void main() { v = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); gl_Position = vec4(v * 2. - 1., .9999, 1.); }`;
+const BG_FS = `#version 300 es
+precision highp float; in vec2 v; uniform vec3 uTint; out vec4 o;
+void main() { float d = distance(v, vec2(.5, .42)); vec3 c = mix(vec3(.085, .095, .12) + uTint * .07, vec3(.022, .026, .034), smoothstep(0., .8, d));
+  c += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - .5) / 255.; o = vec4(c, 1.); }`;
+// Ground shadow: the ship's outline seen from above, drawn once into a texture and blurred on the floor.
+const SIL_VS = `#version 300 es
+layout(location=0) in vec3 aPos; uniform vec3 uC; uniform float uR;
+void main() { gl_Position = vec4((aPos.x - uC.x) / uR, (aPos.z - uC.z) / uR, 0., 1.); }`;
+const SIL_FS = `#version 300 es
+precision highp float; out vec4 o; void main() { o = vec4(1.); }`;
+const SH_VS = `#version 300 es
+uniform mat4 uVP; uniform float uR, uY; out vec2 v;
+void main() { v = vec2(gl_VertexID & 1, gl_VertexID >> 1); vec2 p = (v * 2. - 1.) * uR; gl_Position = uVP * vec4(p.x, uY, p.y, 1.); }`;
+const SH_FS = `#version 300 es
+precision highp float; in vec2 v; uniform sampler2D uTex; uniform float uBlur, uAmt; out vec4 o;
+void main() { float a = 0., w = 0.;
+  for (int i = 0; i < 32; i++) { float f = float(i) + .5, r = sqrt(f / 32.), t = f * 2.39996;      // golden-angle disc
+    float k = 1. - r * .6; a += textureLod(uTex, v + vec2(cos(t), sin(t)) * r * uBlur, 2.5).r * k; w += k; }
+  vec2 e = min(v, 1. - v); float edge = smoothstep(0., .12, min(e.x, e.y));
+  o = vec4(0., 0., 0., uAmt * a / w * edge); }`;
+
+// Engine thrust: the game's thrust meshes are plain tubes that its material stretches back from the engine.
+const TH_VS = `#version 300 es
+layout(location=0) in vec2 aT; uniform mat4 uVP, uM; uniform vec3 uP, uD; uniform float uR, uLen, uTail;
+out float vU; out vec3 vN; out vec3 vW;
+void main() { vec3 a = normalize(cross(uD, vec3(0., 1., 0.))), b = cross(a, uD); float u = aT.x;
+  vec3 rad = a * cos(aT.y) + b * sin(aT.y); float r = uR * (1. + uTail * u) * mix(1., .3, smoothstep(.25, 1., u));
+  vec4 w = uM * vec4(uP + uD * u * uLen + rad * r, 1.); vU = u; vN = mat3(uM) * rad; vW = w.xyz; gl_Position = uVP * w; }`;
+const TH_FS = `#version 300 es
+precision highp float; in float vU; in vec3 vN; in vec3 vW; out vec4 o;
+uniform vec3 uCs, uCe, uEye; uniform float uFadeC, uFadeO, uOpacity, uPower, uTime;
+void main() { vec3 c = mix(uCs, uCe, smoothstep(uFadeC, 1., vU));
+  float a = uOpacity * (1. - smoothstep(uFadeO, 1., vU)) * smoothstep(0., .04, vU);
+  a *= mix(.5, 1., abs(dot(normalize(vN), normalize(uEye - vW))));
+  a *= 1. + .2 * sin(vU * 50. - uTime * 21.) ;      // the material's travelling wave: amplitude .2, frequency 8, period .3 s
+  o = vec4(pow(c, vec3(1. / 2.2)) * a * (.3 + uPower * .012), 0.); }`;
+
+// Trail ribbon: the team's particle ribbon, one behind each engine. A particle lives uLife seconds, so the ribbon
+// is as long as the ship travels in that time; width, colour and alpha follow the particle's age.
+const RB_VS = `#version 300 es
+layout(location=0) in vec3 aP; layout(location=1) in vec2 aT; uniform mat4 uVP; out vec2 vT;
+void main() { vT = aT; gl_Position = uVP * vec4(aP, 1.); }`;
+const RB_FS = `#version 300 es
+precision highp float; in vec2 vT; out vec4 o; uniform vec3 uC; uniform float uOpacity, uBand[16], uAlpha[4];
+void main() { float f = clamp(vT.y, 0., 1.) * 15., band = mix(uBand[int(f)], uBand[min(int(f) + 1, 15)], fract(f));
+  float g = vT.x * 3., al = mix(uAlpha[int(g)], uAlpha[min(int(g) + 1, 3)], fract(g));
+  vec3 c = uC * (1. - vT.x); c = clamp((c * (2.51 * c + .03)) / (c * (2.43 * c + .59) + .14), 0., 1.);
+  o = vec4(pow(c, vec3(1. / 2.2)), band * al * uOpacity * smoothstep(0., .03, vT.x)); }`;
+
+const GR_VS = `#version 300 es
+uniform mat4 uVP; uniform float uY, uSize; out vec2 vQ; out vec2 vW;
+void main() { vQ = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2) * 2. - 1.; vW = vQ * uSize; gl_Position = uVP * vec4(vW.x, uY, vW.y, 1.); }`;
+const GR_FS = `#version 300 es
+precision highp float; in vec2 vQ; in vec2 vW; uniform vec3 uTint; uniform float uCell, uRot; uniform vec2 uOff; out vec4 o;
+float grid(vec2 g) { vec2 d = abs(fract(g - .5) - .5) / max(fwidth(g), 1e-5); return 1. - min(min(d.x, d.y), 1.); }
+void main() { float cr = cos(uRot), sr = sin(uRot);
+  vec2 g = (vec2(vW.x * cr + vW.y * sr, -vW.x * sr + vW.y * cr) + uOff) / uCell; float fade = 1. - smoothstep(.12, .5, length(vQ));
+  float fine = grid(g) * (1. - smoothstep(.15, .6, max(fwidth(g).x, fwidth(g).y)));      // fine lines melt away before they shimmer
+  float line = max(fine * .55, grid(g / 4.));
+  o = vec4(mix(vec3(.55, .6, .7), uTint, .55), line * fade * .34); }`;
+function compile(type, src) { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; }
+function program(vs, fs) { const p = gl.createProgram(); gl.attachShader(p, compile(gl.VERTEX_SHADER, vs)); gl.attachShader(p, compile(gl.FRAGMENT_SHADER, fs));
+  gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+  const u = {}; const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+  for (let i = 0; i < n; i++) { const name = gl.getActiveUniform(p, i).name.replace(/\[0\]$/, ''); u[name] = gl.getUniformLocation(p, name); }
+  return { p, u }; }
+
+// ---------- maths ----------
+function perspective(fovy, aspect, near, far) { const f = 1 / Math.tan(fovy / 2), nf = 1 / (near - far);
+  return [f / aspect, 0, 0, 0, 0, f, 0, 0, 0, 0, (far + near) * nf, -1, 0, 0, 2 * far * near * nf, 0]; }
+function lookAt(e, c) { let z = [e[0] - c[0], e[1] - c[1], e[2] - c[2]]; let l = Math.hypot(...z); z = z.map(v => v / l);
+  let x = [z[2], 0, -z[0]]; l = Math.hypot(...x); x = x.map(v => v / l);
+  const y = [z[1] * x[2] - z[2] * x[1], z[2] * x[0] - z[0] * x[2], z[0] * x[1] - z[1] * x[0]];
+  return [x[0], y[0], z[0], 0, x[1], y[1], z[1], 0, x[2], y[2], z[2], 0,
+    -(x[0] * e[0] + x[1] * e[1] + x[2] * e[2]), -(y[0] * e[0] + y[1] * e[1] + y[2] * e[2]), -(z[0] * e[0] + z[1] * e[1] + z[2] * e[2]), 1]; }
+function mul(a, b) { const o = new Array(16); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++)
+  o[c * 4 + r] = a[r] * b[c * 4] + a[4 + r] * b[c * 4 + 1] + a[8 + r] * b[c * 4 + 2] + a[12 + r] * b[c * 4 + 3]; return o; }
+function bytes(b64) { const s = atob(b64), a = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) a[i] = s.charCodeAt(i); return a; }
+
+// ---------- moving parts ----------
+// The game's own data: each ship's AnimBP adds named poses (flaps, wings, nacelles) by how hard it brakes,
+// steers and how fast it goes, and turns some bones every frame. Worked out here in the game's axes
+// (x forward, y right, z up), then moved into the viewer's.
+const UE2GL = [0, 0, -1, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1], GL2UE = [0, 1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0, 0, 0, 0, 1];
+function qmul(a, b) { return [a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1], a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0],
+  a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3], a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2]]; }
+function qrot(roll, pitch, yaw) {      // Unreal rotator in degrees to quaternion
+  const h = Math.PI / 360, sp = Math.sin(pitch * h), cp = Math.cos(pitch * h), sy = Math.sin(yaw * h), cy = Math.cos(yaw * h), sr = Math.sin(roll * h), cr = Math.cos(roll * h);
+  return [cr * sp * sy - sr * cp * cy, -cr * sp * cy - sr * cp * sy, cr * cp * sy - sr * sp * cy, cr * cp * cy + sr * sp * sy]; }
+function trs(q, t, s) { const [x, y, z, w] = q;
+  return [(1 - 2 * (y * y + z * z)) * s[0], 2 * (x * y + z * w) * s[0], 2 * (x * z - y * w) * s[0], 0, 2 * (x * y - z * w) * s[1], (1 - 2 * (x * x + z * z)) * s[1], 2 * (y * z + x * w) * s[1], 0,
+    2 * (x * z + y * w) * s[2], 2 * (y * z - x * w) * s[2], (1 - 2 * (x * x + y * y)) * s[2], 0, t[0], t[1], t[2], 1]; }
+function invAffine(m) { const a = m[0], b = m[1], c = m[2], d = m[4], e = m[5], f = m[6], g = m[8], h = m[9], i = m[10];
+  const A = e * i - f * h, B = f * g - d * i, C = d * h - e * g, det = a * A + b * B + c * C, k = 1 / det;
+  const r = [A * k, (c * h - b * i) * k, (b * f - c * e) * k, 0, B * k, (a * i - c * g) * k, (c * d - a * f) * k, 0, C * k, (b * g - a * h) * k, (a * e - b * d) * k, 0, 0, 0, 0, 1];
+  r[12] = -(r[0] * m[12] + r[4] * m[13] + r[8] * m[14]); r[13] = -(r[1] * m[12] + r[5] * m[13] + r[9] * m[14]); r[14] = -(r[2] * m[12] + r[6] * m[13] + r[10] * m[14]); return r; }
+function prepRig(rig) { const rb = bytes(rig.ref), ref = new Float32Array(rb.buffer, 0, rb.length >> 2), n = rig.parent.length, W = [], K = [];
+  for (let i = 0; i < n; i++) { const o = i * 10, L = trs(ref.subarray(o, o + 4), ref.subarray(o + 4, o + 7), ref.subarray(o + 7, o + 10));
+    W[i] = rig.parent[i] >= 0 ? mul(W[rig.parent[i]], L) : L; K[i] = mul(invAffine(W[i]), GL2UE); }
+  return { rig, ref, n, K, ang: rig.spins.map(() => 0), out: new Float32Array(56 * 16), q: [], t: [] }; }
+function rigPose(R, ctl, sec, dt) { const { rig, ref, n, q, t } = R;
+  for (let i = 0; i < n; i++) { const o = i * 10; q[i] = [ref[o], ref[o + 1], ref[o + 2], ref[o + 3]]; t[i] = [ref[o + 4], ref[o + 5], ref[o + 6]]; }
+  const frameOf = (loop, rate) => loop.frames[loop.len ? Math.floor(((sec * rate) % loop.len) / loop.len * loop.frames.length) % loop.frames.length : 0];
+  if (rig.base) { const f = frameOf(rig.base, 1); for (const b in f) { q[b] = f[b].slice(0, 4); t[b] = f[b].slice(4); } }
+  rig.spins.forEach((sp, k) => { let v = 0; for (const [a, b, d] of sp.terms) v += a + (b - a) * (ctl[d] || 0);
+    const ang = sp.fixed ? v : (R.ang[k] = (R.ang[k] + v * dt) % 360), rq = qrot(sp.axis === 0 ? ang : 0, sp.axis === 1 ? ang : 0, sp.axis === 2 ? ang : 0);
+    if (sp.space === 'bone') q[sp.bone] = qmul(q[sp.bone], rq);
+    else { let pw = [0, 0, 0, 1]; for (let p = rig.parent[sp.bone]; p >= 0; p = rig.parent[p]) pw = qmul(q[p], pw); q[sp.bone] = qmul([-pw[0], -pw[1], -pw[2], pw[3]], rq); } });
+  for (const l of rig.layers) { const m = l.map, x = l.d === 'const' ? 1 : ctl[l.d] || 0, a = m[2] + (m[3] - m[2]) * Math.min(1, Math.max(0, (x - m[0]) / (m[1] - m[0])));
+    if (a < 1e-4) continue; const pose = l.loop ? frameOf(l.loop, l.rate) : l.pose;
+    for (const b in pose) { const v = pose[b], sg = v[3] < 0 ? -1 : 1, d = [v[0] * sg * a, v[1] * sg * a, v[2] * sg * a, 1 + (v[3] * sg - 1) * a], len = Math.hypot(...d);
+      q[b] = qmul(d.map(c => c / len), q[b]); t[b][0] += v[4] * a; t[b][1] += v[5] * a; t[b][2] += v[6] * a; } }
+  const W = [];
+  for (let i = 0; i < n; i++) { const L = trs(q[i], t[i], ref.subarray(i * 10 + 7, i * 10 + 10)); W[i] = rig.parent[i] >= 0 ? mul(W[rig.parent[i]], L) : L;
+    R.out.set(mul(UE2GL, mul(W[i], R.K[i])), i * 16); }
+  return R.out; }
+
+// ---------- state ----------
+let P, BG, SH, GR, SIL, THR, RIB, tube = null, model = null, maskTex = null, whiteTex;
+let teamIdx = 0, cls = 1, liveryIdx = 0, colourIdx = -1, spin = false;
+let yaw = 2.5, pitch = .32, dist = 3.3, lastT = 0, loadToken = 0;
+const scriptLoads = {};
+function loadScript(src) { return scriptLoads[src] || (scriptLoads[src] = new Promise((ok, no) => { const s = document.createElement('script');
+  s.src = src; s.onload = ok; s.onerror = () => { delete scriptLoads[src]; no(new Error('Could not load ' + src)); }; document.head.appendChild(s); })); }
+
+function texture(source, srgbMips) { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
+  gl.generateMipmap(gl.TEXTURE_2D);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  const ext = gl.getExtension('EXT_texture_filter_anisotropic'); if (ext) gl.texParameterf(gl.TEXTURE_2D, ext.TEXTURE_MAX_ANISOTROPY_EXT, 8);
+  return t; }
+async function imageTexture(url) { const blob = await (await fetch(url)).blob();
+  const bmp = await createImageBitmap(blob, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }); const t = texture(bmp); bmp.close(); return t; }
+
+function buildTube() { const SEG = 24, RING = 20, v = [], ix = [];      // unit tube: (distance along 0..1, angle)
+  for (let i = 0; i <= SEG; i++) for (let j = 0; j <= RING; j++) v.push(i / SEG, j / RING * Math.PI * 2);
+  for (let i = 0; i < SEG; i++) for (let j = 0; j < RING; j++) { const a = i * (RING + 1) + j, b = a + RING + 1; ix.push(a, b, a + 1, a + 1, b, b + 1); }
+  const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
+  const vb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vb); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(v), gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+  const ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(ix), gl.STATIC_DRAW);
+  gl.bindVertexArray(null); tube = { vao, count: ix.length }; }
+function buildExtra(e) {      // turbo or shield mesh: same layout as the ship, one uv set
+  const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
+  const attr = (loc, data, size, type, norm) => { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, size, type, norm, 0, 0); return b; };
+  const uv = bytes(e.uv), bufs = [attr(0, bytes(e.pos), 3, gl.FLOAT, false), attr(1, new Int8Array(bytes(e.nrm).buffer), 4, gl.BYTE, true), attr(2, uv, 2, gl.FLOAT, false), attr(3, uv, 2, gl.FLOAT, false)];
+  if (e.bi) bufs.push(attr(4, bytes(e.bi), 4, gl.UNSIGNED_BYTE, false), attr(5, bytes(e.bw), 4, gl.UNSIGNED_BYTE, true));
+  const ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); const idx = bytes(e.idx); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, idx, gl.STATIC_DRAW);
+  gl.bindVertexArray(null); bufs.push(ib); return { vao, bufs, count: idx.length >> 2, e, skinned: !!e.bi }; }
+function buildShadow(m) {      // the ship from straight above, white on black
+  const N = 256, tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, N, N, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  const fb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+  gl.viewport(0, 0, N, N); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT); gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE);
+  gl.useProgram(SIL.p); gl.uniform3fv(SIL.u.uC, m.c); gl.uniform1f(SIL.u.uR, m.shadowR); gl.bindVertexArray(m.vao); gl.drawElements(gl.TRIANGLES, m.count, gl.UNSIGNED_INT, 0);
+  gl.bindVertexArray(null); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.deleteFramebuffer(fb);
+  gl.bindTexture(gl.TEXTURE_2D, tex); gl.generateMipmap(gl.TEXTURE_2D); return tex; }
+function buildModel(s) {
+  const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
+  const attr = (loc, data, size, type, norm) => { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, size, type, norm, 0, 0); return b; };
+  const bufs = [attr(0, bytes(s.pos), 3, gl.FLOAT, false), attr(1, new Int8Array(bytes(s.nrm).buffer), 4, gl.BYTE, true),
+    attr(2, bytes(s.uv0), 2, gl.FLOAT, false), attr(3, bytes(s.uv1), 2, gl.FLOAT, false)];
+  if (s.rig) bufs.push(attr(4, bytes(s.rig.bi), 4, gl.UNSIGNED_BYTE, false), attr(5, bytes(s.rig.bw), 4, gl.UNSIGNED_BYTE, true));
+  const idxBytes = bytes(s.idx), idx = new Uint32Array(idxBytes.buffer, 0, idxBytes.length >> 2);
+  const ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, idx, gl.STATIC_DRAW);
+  const lines = new Uint32Array(idx.length * 2);      // line list for wireframe
+  for (let i = 0; i < idx.length; i += 3) lines.set([idx[i], idx[i + 1], idx[i + 1], idx[i + 2], idx[i + 2], idx[i]], i * 2);
+  const lb = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, lb); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, lines, gl.STATIC_DRAW);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib);
+  gl.bindVertexArray(null);
+  const c = [0, 1, 2].map(i => (s.min[i] + s.max[i]) / 2), ext = [0, 1, 2].map(i => (s.max[i] - s.min[i]) / 2);
+  const scale = 1 / Math.max(ext[0], ext[2]);
+  const m = { vao, bufs, ib, lb, count: idx.length, ship: s, c, ext, scale, ao: null, shadowR: Math.max(ext[0], ext[2]) * 1.7, extra: {}, rig: s.rig ? prepRig(s.rig) : null };
+  const fx = s.fx || {}; for (const k of ['turbo', 'shield']) if (fx[k]) m.extra[k] = buildExtra(fx[k]);
+  m.shadow = buildShadow(m); return m; }
+function freeModel(m) { if (!m) return; gl.deleteVertexArray(m.vao); m.bufs.forEach(b => gl.deleteBuffer(b)); gl.deleteBuffer(m.ib); gl.deleteBuffer(m.lb); if (m.ao) gl.deleteTexture(m.ao);
+  if (m.shadow) gl.deleteTexture(m.shadow); for (const x of Object.values(m.extra)) { gl.deleteVertexArray(x.vao); x.bufs.forEach(b => gl.deleteBuffer(b)); } }
+
+// ---------- UI ----------
+function hex(c) { return '#' + c.map(v => Math.round(255 * Math.pow(Math.min(1, Math.max(0, v)), 1 / 2.2)).toString(16).padStart(2, '0')).join(''); }
+function shipOf(ti, c) { return TEAMS[ti].ships.find(s => s.cls === c) || TEAMS[ti].ships[0]; }
+function accentFrom(img) {      // strongest colour in the team's logo
+  const c = document.createElement('canvas'); c.width = c.height = 48; const x = c.getContext('2d', { willReadFrequently: true });
+  x.drawImage(img, 0, 0, 48, 48); const d = x.getImageData(0, 0, 48, 48).data; const bins = {};
+  for (let i = 0; i < d.length; i += 4) { if (d[i + 3] < 128) continue; const mx = Math.max(d[i], d[i + 1], d[i + 2]), mn = Math.min(d[i], d[i + 1], d[i + 2]);
+    const sat = mx ? (mx - mn) / mx : 0; if (sat < .35 || mx < 90) continue; const k = (d[i] >> 5) + ',' + (d[i + 1] >> 5) + ',' + (d[i + 2] >> 5);
+    const b = bins[k] || (bins[k] = [0, 0, 0, 0]); const w = sat * mx; b[0] += d[i] * w; b[1] += d[i + 1] * w; b[2] += d[i + 2] * w; b[3] += w; }
+  let best = null; for (const k in bins) if (!best || bins[k][3] > best[3]) best = bins[k];
+  if (!best) return [255, 61, 46]; let rgb = best.slice(0, 3).map(v => v / best[3]); const m = Math.max(...rgb); return rgb.map(v => Math.round(v * Math.min(1.6, 235 / m))); }
+const accents = {};
+function applyAccent(ti) { const t = TEAMS[ti]; const set = a => { document.documentElement.style.setProperty('--accent', `rgb(${a})`); document.documentElement.style.setProperty('--a', a.join(',')); };
+  if (accents[t.id]) return set(accents[t.id]); const im = new Image(); im.onload = () => { accents[t.id] = accentFrom(im); if (teamIdx === ti) set(accents[t.id]); }; im.src = t.logo; }
+
+function renderTeams() { const el = $('teams'); el.innerHTML = '';
+  TEAMS.forEach((t, i) => { const b = document.createElement('button'); b.className = i === teamIdx ? 'on' : '';
+    const im = document.createElement('img'); im.src = t.logo; im.alt = ''; b.append(im, t.name); b.onclick = () => select(i, cls); el.appendChild(b); }); }
+function renderClasses() { const el = $('classes'); el.innerHTML = '';
+  TEAMS[teamIdx].ships.forEach(s => { const b = document.createElement('button'); b.className = s.cls === cls ? 'on' : '';
+    b.innerHTML = `<b>${s.roman}</b><span></span>`; b.lastChild.textContent = s.name; b.title = `${s.name} (class ${s.roman})`; b.onclick = () => select(teamIdx, s.cls); el.appendChild(b); }); }
+const dlcNote = x => (x.dlc ? ` · ${x.dlc} DLC` : '') + (x.platform ? ` · ${x.platform} only` : '') + (x.unlisted ? ' · not in the game\'s skin table' : '');
+function defaultColours(l) {  // the colours the game gives this skin by default, else the material's own
+  return l.colours || { base: l.base.c, a: l.a.c, lines: l.lines.c, cockpit: l.cockpit.c, gbase: (l.base.g || {}).c, ga: (l.a.g || {}).c }; }
+function coloursOf(l) { return colourIdx >= 0 ? PALETTES[colourIdx] : defaultColours(l); }
+function fillSwatch(sw, c) { sw.innerHTML = ''; [c.a, c.base, c.lines, c.cockpit].forEach(p => { const s = document.createElement('s'); s.style.background = hex(p); sw.appendChild(s); }); }
+const skinTag = l => l.platform || l.dlc || (l.unlisted ? 'unlisted' : '');
+function renderLiveries() { if (!model) return; const l = model.ship.liveries[liveryIdx]; const b = $('pickSkin');
+  b.querySelector('b').textContent = l.name; b.title = `${l.name} (${l.id})${dlcNote(l)}`; }
+function renderColours() { if (!model) return; const l = model.ship.liveries[liveryIdx]; const b = $('pickColour');
+  b.querySelector('b').textContent = colourIdx < 0 ? 'Skin default' : PALETTES[colourIdx].name; fillSwatch(b.querySelector('.sw'), coloursOf(l)); }
+
+// ---------- skin / colour picker ----------
+let pickToken = 0;
+function closePicker() { pickToken++; $('modal').hidden = true; }
+async function openPicker(kind) { if (!model) return; const token = ++pickToken, ship = model.ship, cur = ship.liveries[liveryIdx];
+  $('mtitle').textContent = kind === 'skin' ? 'Skin' : 'Colour';
+  $('msub').textContent = ship.name + ' · ' + (kind === 'skin' ? (colourIdx < 0 ? 'each skin in its default colours' : 'each skin in ' + PALETTES[colourIdx].name) : 'each colour on the ' + cur.name + ' skin');
+  const items = kind === 'skin'
+    ? ship.liveries.map((l, i) => ({ i, l, name: l.name, tag: skinTag(l), on: i === liveryIdx, C: coloursOf(l), tip: `${l.name} (${l.id})${dlcNote(l)}` }))
+    : [{ i: -1, l: cur, name: 'Skin default', tag: '', on: colourIdx < 0, C: defaultColours(cur), tip: 'The colours the game gives this skin by default' },
+       ...PALETTES.map((p, i) => ({ i, l: cur, name: p.name, tag: p.dlc || '', on: i === colourIdx, C: p, tip: p.name + dlcNote(p) }))];
+  const grid = $('mgrid'); grid.innerHTML = ''; grid.className = kind; let onCard = null;
+  for (const it of items) { const b = document.createElement('button'); b.className = it.on ? 'on' : ''; b.title = it.tip;
+    it.pic = document.createElement('span'); it.pic.className = 'pic'; const sw = document.createElement('i'); sw.className = 'sw'; fillSwatch(sw, it.C);
+    const cap = document.createElement('span'); cap.className = 'cap'; const nm = document.createElement('b'); nm.textContent = it.name; cap.appendChild(nm);
+    if (it.tag) { const e = document.createElement('em'); e.textContent = it.tag; cap.appendChild(e); }
+    b.append(it.pic, sw, cap); b.onclick = () => { closePicker(); if (kind === 'skin') setLivery(it.i); else setColour(it.i); };
+    grid.appendChild(b); if (it.on) onCard = b; }
+  $('modal').hidden = false; if (onCard) { onCard.scrollIntoView({ block: 'center' }); onCard.focus({ preventScroll: true }); }
+  let shared = null;      // the colour picker draws every card with the one mask
+  try { for (const it of items) {
+      if (!MASKS[it.l.mask]) await loadScript(`data/masks/${it.l.mask}.js`);
+      const mask = shared || await imageTexture(MASKS[it.l.mask]); if (kind === 'colour') shared = mask;
+      const live = token === pickToken && model && model.ship === ship;
+      if (live) it.pic.appendChild(thumb(it.l, it.C, mask));
+      if (!shared) gl.deleteTexture(mask);
+      if (!live) break; await new Promise(r => setTimeout(r, 0)); }
+  } catch (e) { if (token === pickToken) $('msub').textContent = e.message; }
+  if (shared) gl.deleteTexture(shared); }
+// Stats: the base values in each ship's ShipUpgrades blueprint, under the game's own property names.
+const STAT_ROWS = [['Life', 'Life'], ['EnergyPool', 'Energy pool'], ['EnergyRegenRate', 'Energy regen rate'],
+  ['AccelerationCurveMultiplier', 'Accel. curve multiplier'], ['AccelerationCurveInterpolationSpeed', 'Accel. curve interp. speed'],
+  ['GripMaxForce', 'Grip max force'], ['GripWeightFactor', 'Grip weight factor'], ['MaxSteerVelocity', 'Max steer velocity'], ['TurnInterpolationSpeed', 'Turn interp. speed']];
+let statRange = null;
+function showStats(entry) { const box = $('fe'); box.innerHTML = ''; const st = entry.stats || {}, base = st.base || {}, up = st.up || {}; if (!Object.keys(base).length) return;
+  if (!statRange) { statRange = {}; for (const t of TEAMS) for (const s of t.ships) for (const set of [s.stats.base, s.stats.up]) for (const k in (set || {})) {
+    const r = statRange[k] || (statRange[k] = [Infinity, -Infinity]); r[0] = Math.min(r[0], set[k]); r[1] = Math.max(r[1], set[k]); } }
+  const fmt = v => v >= 1e6 ? (v / 1e6).toLocaleString(undefined, { maximumFractionDigits: 2 }) + 'M' : v.toLocaleString(undefined, { maximumFractionDigits: 3 });
+  const head = document.createElement('div'); head.className = 'row head';      // says what the two values and the two bar shades are
+  head.innerHTML = '<span>Stats</span><span class="key"><i></i>Stock<i class="up"></i>Upgraded</span><span class="num">Stock \u2192 Upgraded</span>'; box.appendChild(head);
+  for (const [k, label] of STAT_ROWS) { if (base[k] == null) continue; const [lo, hi] = statRange[k], pct = v => (hi > lo ? 8 + 92 * (v - lo) / (hi - lo) : 100) + '%';
+    const row = document.createElement('div'); row.className = 'row'; row.innerHTML = '<span></span><span class="bar"><i class="up"></i><i></i></span><span class="num"></span>';
+    const b = base[k], u = up[k] == null ? b : up[k];
+    row.children[0].textContent = label; row.children[2].textContent = u === b ? fmt(b) : fmt(b) + ' \u2192 ' + fmt(u);
+    row.querySelector('i.up').style.width = pct(Math.max(b, u)); row.querySelector('i:not(.up)').style.width = pct(Math.min(b, u));
+    row.title = `${k}: ${b} stock, ${u} upgraded (all ships: ${lo} to ${hi})`; box.appendChild(row); } }
+function subLine() { const l = model.ship.liveries[liveryIdx];
+  $('sub').textContent = `Class ${shipOf(teamIdx, cls).roman} · ${l.name} · ${colourIdx < 0 ? 'skin default colours' : PALETTES[colourIdx].name}`; }
+function setHash() { if (model) history.replaceState(null, '', `#${TEAMS[teamIdx].id}/${model.ship.id}/${model.ship.liveries[liveryIdx].id}/${colourIdx < 0 ? 'default' : colourIdx}`); }
+$('pickSkin').onclick = () => openPicker('skin'); $('pickColour').onclick = () => openPicker('colour');
+$('aboutLink').onclick = e => { e.preventDefault(); $('about').showModal(); };
+$('mclose').onclick = closePicker; $('modal').onclick = e => { if (e.target === $('modal')) closePicker(); };
+function setColour(i) { const n = PALETTES.length + 1; colourIdx = ((i + 1) % n + n) % n - 1; renderColours(); renderFacts(); subLine(); setHash(); }
+function renderFacts() { if (!model) return; const s = model.ship;
+  $('stats').innerHTML = `<b>${s.tris.toLocaleString()}</b> triangles · <b>${s.verts.toLocaleString()}</b> vertices`; }
+
+async function setLivery(i) { if (!model) return; const n = model.ship.liveries.length; liveryIdx = (i + n) % n; const l = model.ship.liveries[liveryIdx];
+  renderLiveries(); renderColours(); renderFacts(); subLine();
+  const token = ++loadToken, shipId = model.ship.id;
+  try { if (!MASKS[l.mask]) await loadScript(`data/masks/${l.mask}.js`); const t = await imageTexture(MASKS[l.mask]);
+    if (token !== loadToken || !model || model.ship.id !== shipId) { gl.deleteTexture(t); return; }
+    if (maskTex) gl.deleteTexture(maskTex); maskTex = t; model.livery = l; fail('');
+    setHash(); } catch (e) { fail(e.message); } }
+
+async function select(ti, c) { teamIdx = (ti + TEAMS.length) % TEAMS.length; const entry = shipOf(teamIdx, c); cls = entry.cls;
+  renderTeams(); renderClasses(); applyAccent(teamIdx);
+  const t = TEAMS[teamIdx]; $('logo').src = t.logo; $('team').textContent = t.name; $('name').textContent = entry.name; $('sub').textContent = `Class ${entry.roman}`; showStats(entry);
+  const token = ++loadToken; fail(SHIPS[entry.id] ? '' : 'Loading…');
+  try { if (!SHIPS[entry.id]) await loadScript(`data/${entry.id}.js`); if (token !== loadToken) return;
+    const m = buildModel(SHIPS[entry.id]); m.ao = await imageTexture(SHIPS[entry.id].ao);
+    for (const x of m.ship.sections) for (const y of x.layers || []) if (!BOLTS[y.tex]) {      // lightning frames, shared by every ship that uses them
+      if (!MASKS[y.tex]) await loadScript(`data/masks/${y.tex}.js`); BOLTS[y.tex] = BOLTS[y.tex] || await imageTexture(MASKS[y.tex]);
+      if (x.kind === 'cells') { gl.bindTexture(gl.TEXTURE_2D, BOLTS[y.tex]); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT); } }
+    if (token !== loadToken) { freeModel(m); return; }
+    const keep = model && model.livery ? model.livery.name : null; freeModel(model); model = m; if (maskTex) { gl.deleteTexture(maskTex); maskTex = null; }
+    const li = keep ? m.ship.liveries.findIndex(l => l.name === keep) : 0; fail(''); await setLivery(li < 0 ? 0 : li);
+  } catch (e) { fail(e.message + ' (run build.py to create the data)'); } }
+
+// ---------- drawing ----------
+function scene(w, h, yw, pt, ds, l, C, mask, t, floor, wire, o) {
+  o = o || { tex: true, env: true, glow: true };      // background, ground shadow and the ship into the bound framebuffer
+  gl.viewport(0, 0, w, h); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.useProgram(BG.p);
+  const acc = (getComputedStyle(document.documentElement).getPropertyValue('--a') || '255,61,46').split(',').map(v => v / 255);
+  gl.uniform3fv(BG.u.uTint, acc); gl.drawArrays(gl.TRIANGLES, 0, 3);
+  if (!model || !l || !mask) return;
+  const pn = o.pan || [0, 0], rt = [Math.cos(yw), 0, -Math.sin(yw)], upv = [-Math.sin(yw) * Math.sin(pt), Math.cos(pt), -Math.cos(yw) * Math.sin(pt)];      // right-drag pan: slide the view in its own plane
+  const tgt = [rt[0] * pn[0] + upv[0] * pn[1], upv[1] * pn[1], rt[2] * pn[0] + upv[2] * pn[1]];
+  const eye = [Math.sin(yw) * Math.cos(pt) * ds + tgt[0], Math.sin(pt) * ds + tgt[1], Math.cos(yw) * Math.cos(pt) * ds + tgt[2]];
+  const aspect = w / h, fov = .62 * (aspect < 1 ? 1 / Math.max(aspect, .55) : 1);
+  const VP = mul(perspective(fov, aspect, .05, 50), lookAt(eye, tgt));
+  const s = model.scale, c = model.c, M0 = [s, 0, 0, 0, 0, s, 0, 0, 0, 0, s, 0, -c[0] * s, -c[1] * s, -c[2] * s, 1], M = o.pose ? mul(o.pose, M0) : M0;
+  // grid floor and ground shadow
+  gl.enable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
+  const fx = model.ship.fx || {}, gap = o.hover && fx.hover ? Math.max(0, fx.hover - (model.ship.min[1] < 0 ? -model.ship.min[1] : 0)) * s : 0;      // belly to ground
+  const floorY = -model.ext[1] * s - (gap || .12);
+  if (floor) { gl.useProgram(GR.p); gl.uniformMatrix4fv(GR.u.uVP, false, VP); gl.uniform1f(GR.u.uY, floorY - .005);
+    gl.uniform1f(GR.u.uSize, 14); gl.uniform1f(GR.u.uCell, .25); gl.uniform1f(GR.u.uRot, o.heading || 0); gl.uniform2fv(GR.u.uOff, o.off || [0, 0]); gl.uniform3fv(GR.u.uTint, acc); gl.drawArrays(gl.TRIANGLES, 0, 3); }
+  if (!wire) {
+  gl.useProgram(SH.p); gl.uniformMatrix4fv(SH.u.uVP, false, VP); gl.uniform1f(SH.u.uY, floorY); gl.uniform1f(SH.u.uR, model.shadowR * s);
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, model.shadow); gl.uniform1i(SH.u.uTex, 0);
+  gl.uniform1f(SH.u.uBlur, .02 + gap * .05); gl.uniform1f(SH.u.uAmt, gap ? .72 : .8); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
+  gl.depthMask(true); gl.disable(gl.BLEND);
+  // ship
+  const u = P.u; gl.useProgram(P.p); gl.bindVertexArray(model.vao);
+  gl.uniformMatrix4fv(u.uVP, false, VP); gl.uniformMatrix4fv(u.uM, false, M); gl.uniform3fv(u.uEye, eye); gl.uniform1f(u.uTime, t / 1000);
+  gl.uniform1i(u.uSkin, o.bones ? 1 : 0); if (o.bones) gl.uniformMatrix4fv(u.uB, false, o.bones);
+  const plain = o.tex ? 0 : 3; gl.uniform1i(u.uView, plain); gl.uniform1f(u.uEnvAmt, o.env ? 1 : 0);      // textures off: plain grey, no mask or AO
+  if (wire) {      // dark fill pushed back a little, then every triangle edge in the team colour
+    gl.uniform1i(u.uKind, 3); gl.uniform3f(u.uEmit, .06, .08, .11);
+    gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1, 1); gl.drawElements(gl.TRIANGLES, model.count, gl.UNSIGNED_INT, 0); gl.disable(gl.POLYGON_OFFSET_FILL);
+    gl.uniform3fv(u.uEmit, acc); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, model.lb); gl.drawElements(gl.LINES, model.count * 2, gl.UNSIGNED_INT, 0);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, model.ib); gl.bindVertexArray(null); return; }
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, mask); gl.uniform1i(u.uMask, 0);
+  gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, model.ao); gl.uniform1i(u.uAO, 1);
+  const L = [l.base, l.a, l.lines, l.cockpit];
+  gl.uniform3fv(u.uCol, [C.base, C.a, C.lines, C.cockpit].flat()); gl.uniform3fv(u.uPbr, L.flatMap(p => [p.m, p.s, p.r]));
+  const G = [l.base.g, l.a.g], GC = [C.gbase, C.ga];
+  gl.uniform4fv(u.uGrad, G.flatMap((g, i) => g ? [...(GC[i] || g.c), 1] : [0, 0, 0, 0])); gl.uniform2fv(u.uGradP, G.flatMap(g => g ? [g.shift, g.hard] : [0, 0]));
+  gl.uniform2f(u.uDfv, l.dfv[0] ? 1 : 0, l.dfv[1] ? 1 : 0); gl.uniform1f(u.uAoAmt, o.tex ? l.ao : 0);
+  const secs = model.ship.sections;
+  for (const x of secs) { if (x.kind === 'glass' || x.kind === 'bolt') continue; const emit = x.kind === 'emit' && o.glow;
+    gl.uniform1i(u.uKind, emit ? 1 : 0); if (emit) { gl.uniform3fv(u.uEmit, x.c); gl.uniform1f(u.uPower, x.power); }
+    if (x.kind === 'cells' && o.glow && BOLTS[x.layers[0].tex]) { const k = (c, e) => c.map(v => v * e); gl.uniform1i(u.uKind, 5); gl.uniform1f(u.uTime, t / 1000);
+      gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, BOLTS[x.layers[0].tex]); gl.uniform1i(u.uBoltA, 2);
+      gl.uniform3fv(u.uCellA, k(x.ca, x.em[0])); gl.uniform3fv(u.uCellB, k(x.cb, x.em[1])); gl.uniform3fv(u.uCellC, k(x.cc, x.em[2])); gl.uniform3fv(u.uCellV, x.b);
+      gl.uniform4f(u.uCellSA, x.a[0] * x.tile[0], x.a[1] * x.tile[1], x.a[2], x.a[3]); gl.uniform4f(u.uCellSC, x.cs[0] * x.tile[0], x.cs[1] * x.tile[1], x.cs[2], x.cs[3]);
+      gl.uniform4f(u.uCellP, x.cs[4], x.pulse[0], x.pulse[1], 0); }
+    else if (x.kind === 'cells') { gl.uniform1i(u.uKind, 0); gl.uniform1i(u.uView, 3); }
+    if (x.kind === 'emit' && !o.glow) gl.uniform1i(u.uView, 3);      // lights off: the lamp surfaces stay, unlit and grey
+    gl.drawElements(gl.TRIANGLES, x.count, gl.UNSIGNED_INT, x.start * 4); gl.uniform1i(u.uView, plain); }
+  gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
+  if (o.glow) for (const x of secs) { if (x.kind !== 'glass') continue; gl.uniform1i(u.uKind, 2); gl.uniform3fv(u.uEmit, x.c); gl.uniform1f(u.uPower, x.power); gl.uniform1f(u.uOpacity, x.opacity); gl.uniform1f(u.uFres, x.fres || 2);
+    gl.drawElements(gl.TRIANGLES, x.count, gl.UNSIGNED_INT, x.start * 4); }
+  // lightning arcs: one or two layers of a four-frame strip, each stepping at its own speed
+  if (o.glow) for (const x of secs) { if (x.kind !== 'bolt') continue; gl.uniform1i(u.uKind, 4); gl.uniform2f(u.uBoltF, (x.layers[0] || {}).fade || 1, (x.layers[1] || {}).fade || 1);
+    [[u.uBoltA, u.uBoltCA, 2], [u.uBoltB, u.uBoltCB, 3]].forEach(([smp, col, unit], i) => { const y = x.layers[i], tex = y && BOLTS[y.tex];
+      gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, tex || whiteTex); gl.uniform1i(smp, unit);
+      const k = tex ? y.power * y.opacity * .22 : 0; gl.uniform4f(col, y ? y.c[0] * k : 0, y ? y.c[1] * k : 0, y ? y.c[2] * k : 0, y ? Math.floor(t / 1000 * y.speed * 4 + i * 2) % 4 : 0); });
+    gl.drawElements(gl.TRIANGLES, x.count, gl.UNSIGNED_INT, x.start * 4); }
+  // power-up meshes: turbo "extra power" panels and the shield shell, drawn as glowing glass
+  const sec = t / 1000, lin = c => c.map(v => Math.min(1, v * 1.6 + .04));
+  for (const [k, on] of [['turbo', o.turbo], ['shield', o.shield]]) { const x = model.extra[k]; if (!on || !x) continue;
+    gl.bindVertexArray(x.vao); gl.uniform1i(u.uSkin, o.bones && x.skinned ? 1 : 0); gl.uniform1i(u.uKind, 2); gl.uniform3fv(u.uEmit, lin(x.e.c[1]));
+    gl.uniform1f(u.uPower, 1); gl.uniform1f(u.uOpacity, k === 'turbo' ? .3 + .12 * Math.sin(sec * 6.28) : .1); gl.uniform1f(u.uFres, k === 'turbo' ? 1.2 : 2.2);
+    gl.drawElements(gl.TRIANGLES, x.count, gl.UNSIGNED_INT, 0); }
+  // engine thrust: nested tubes at each engine socket, largest first
+  if (o.thrust && fx.thrust && fx.thrust.length) { const T = THR.u; gl.useProgram(THR.p); gl.bindVertexArray(tube.vao); gl.blendFunc(gl.ONE, gl.ONE);
+    gl.uniformMatrix4fv(T.uVP, false, VP); gl.uniformMatrix4fv(T.uM, false, M); gl.uniform3fv(T.uEye, eye); gl.uniform1f(T.uTime, sec);
+    const len = (fx.max_length || 20) * (o.turbo ? 1 : o.throttle == null ? .7 : .22 + .78 * o.throttle) * (1 + .04 * Math.sin(sec * 53));
+    for (const e of fx.thrust) { let p = e.p, d = e.d;
+      if (o.bones && e.b >= 0) { const S = o.bones.subarray(e.b * 16, e.b * 16 + 16);      // the flame stays on its engine when the engine moves
+        p = [S[0] * p[0] + S[4] * p[1] + S[8] * p[2] + S[12], S[1] * p[0] + S[5] * p[1] + S[9] * p[2] + S[13], S[2] * p[0] + S[6] * p[1] + S[10] * p[2] + S[14]];
+        d = [S[0] * d[0] + S[4] * d[1] + S[8] * d[2], S[1] * d[0] + S[5] * d[1] + S[9] * d[2], S[2] * d[0] + S[6] * d[1] + S[10] * d[2]]; }
+      gl.uniform3fv(T.uP, p); gl.uniform3fv(T.uD, d);
+      for (const y of e.layers) { gl.uniform1f(T.uR, y.r); gl.uniform1f(T.uLen, len); gl.uniform1f(T.uTail, y.tail);
+        gl.uniform3fv(T.uCs, y.cs); gl.uniform3fv(T.uCe, y.ce); gl.uniform1f(T.uFadeC, y.fade_c); gl.uniform1f(T.uFadeO, y.fade_o);
+        gl.uniform1f(T.uOpacity, y.opacity); gl.uniform1f(T.uPower, y.power); gl.drawElements(gl.TRIANGLES, tube.count, gl.UNSIGNED_SHORT, 0); } } }
+  // trail ribbons: one behind each engine, fading in over the upper half of the ship's speed range
+  const rb = fx.ribbon;
+  if (rb && fx.thrust && o.ribbon != null) {
+    // Each engine leaves its position on the floor every frame; a ribbon joins the last rb.life seconds of them,
+    // so it bends when the ship turns. The floor moves under the ship: floor = rot(heading) * world + off.
+    const hd = o.heading || 0, off = o.path || [0, 0], cr = Math.cos(hd), sr = Math.sin(hd), now = t / 1000, tr = model.trail = model.trail || [];
+    const pts = fx.thrust.map(e => { let p = e.p;
+      if (o.bones && e.b >= 0) { const S = o.bones.subarray(e.b * 16, e.b * 16 + 16);
+        p = [S[0] * p[0] + S[4] * p[1] + S[8] * p[2] + S[12], S[1] * p[0] + S[5] * p[1] + S[9] * p[2] + S[13], S[2] * p[0] + S[6] * p[1] + S[10] * p[2] + S[14]]; }
+      const x = M[0] * p[0] + M[4] * p[1] + M[8] * p[2] + M[12], y = M[1] * p[0] + M[5] * p[1] + M[9] * p[2] + M[13], z = M[2] * p[0] + M[6] * p[1] + M[10] * p[2] + M[14];
+      return [x * cr + z * sr + off[0], y, -x * sr + z * cr + off[1]]; });
+    if (tr.length && (now < tr[0].t || now - tr[0].t > .25)) tr.length = 0;      // a pause or a jump: start the trail again
+    tr.unshift({ t: now, pts }); while (tr.length > 2 && (now - tr[tr.length - 2].t > rb.life || tr.length > 90)) tr.pop();
+    if (o.thrust && o.ribbon > .01 && tr.length > 1) { const R = RIB.u, v = [], w = rb.size / 1.2 * s * .5;      // the ship component is scaled 1.2, particles are not
+      const mulAt = u => { const f = Math.min(14.999, u * 15), i = f | 0; return rb.mul[i] + (rb.mul[i + 1] - rb.mul[i]) * (f - i); };
+      for (let e = 0; e < pts.length; e++) { const P = [];
+        for (const sm of tr) { const u = (now - sm.t) / rb.life, g = sm.pts[e]; if (!g) break; const dx = g[0] - off[0], dz = g[2] - off[1];
+          P.push([dx * cr - dz * sr, g[1], dx * sr + dz * cr, Math.min(1, u)]); if (u >= 1) break; }
+        if (P.length < 2) continue; const n0 = v.length / 5;
+        for (let i = 0; i < P.length; i++) { const a = P[Math.max(0, i - 1)], b = P[Math.min(P.length - 1, i + 1)], q = P[i];
+          const tx = b[0] - a[0], ty = b[1] - a[1], tz = b[2] - a[2], ex = eye[0] - q[0], ey = eye[1] - q[1], ez = eye[2] - q[2];
+          let sx = ty * ez - tz * ey, sy = tz * ex - tx * ez, sz = tx * ey - ty * ex; const l = Math.hypot(sx, sy, sz) || 1, k = w * mulAt(q[3]) / l; sx *= k; sy *= k; sz *= k;
+          if (i === 0 && n0) v.push(q[0] - sx, q[1] - sy, q[2] - sz, q[3], 0);      // degenerate join between two ribbons
+          v.push(q[0] - sx, q[1] - sy, q[2] - sz, q[3], 0, q[0] + sx, q[1] + sy, q[2] + sz, q[3], 1);
+          if (i === P.length - 1) v.push(q[0] + sx, q[1] + sy, q[2] + sz, q[3], 1); } }
+      if (!RIB.vao) { RIB.vao = gl.createVertexArray(); RIB.vb = gl.createBuffer(); gl.bindVertexArray(RIB.vao); gl.bindBuffer(gl.ARRAY_BUFFER, RIB.vb);
+        gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 20, 0); gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 20, 12); }
+      gl.useProgram(RIB.p); gl.bindVertexArray(RIB.vao); gl.bindBuffer(gl.ARRAY_BUFFER, RIB.vb); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(v), gl.DYNAMIC_DRAW);
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.uniformMatrix4fv(R.uVP, false, VP); gl.uniform3fv(R.uC, rb.c);
+      gl.uniform1fv(R.uBand, rb.band); gl.uniform1fv(R.uAlpha, rb.alpha); gl.uniform1f(R.uOpacity, o.ribbon); gl.drawArrays(gl.TRIANGLE_STRIP, 0, v.length / 5); } }
+  gl.depthMask(true); gl.disable(gl.BLEND);
+  gl.bindVertexArray(null);
+}
+// ---------- speed ----------
+// Each team has an AccelerationCurve in the files (speed against time on the throttle, 0 to 1); the ship
+// multiplies it by its AccelerationCurveMultiplier. The files name no unit for the result.
+function curveAt(keys, x) { if (!keys || !keys.length) return 1000 * x; if (x <= keys[0][0]) return keys[0][1]; const n = keys.length; if (x >= keys[n - 1][0]) return keys[n - 1][1];
+  let i = 0; while (x > keys[i + 1][0]) i++; const a = keys[i], b = keys[i + 1], d = b[0] - a[0], u = (x - a[0]) / d;
+  if (a[4] === 1) return a[1]; if (a[4] === 0) return a[1] + (b[1] - a[1]) * u;
+  const p1 = a[1] + a[3] * d / 3, p2 = b[1] - b[2] * d / 3, v = 1 - u; return v * v * v * a[1] + 3 * v * v * u * p1 + 3 * v * u * u * p2 + u * u * u * b[1]; }
+function speedOf(ship, x, which) { const st = ship.stats && ship.stats[which || 'base'] || {}, cv = ship.fx && ship.fx.curve; return curveAt(cv && cv.keys, x) * (st.AccelerationCurveMultiplier || 1); }
+// ---------- motion ----------
+// As in the WipEout viewer, these poses are the viewer's own; the game simulates them live. The floor
+// moves under the ship. Speeds are relative: the files give no top speed, so no km/h is shown.
+const MODES = [['hover', 'Hover'], ['cruise', 'Cruise'], ['accel', 'Accelerate'], ['top', 'Top speed'], ['turn', 'Turn'], ['brake', 'Brake'], ['retro', 'Retro']];
+const VMAX = 16, IDLE = { height: 2.5, pitch: 3, roll: 3.5 };      // floor units per second at top speed; idle periods (s) from GenericBaseShip
+let mode = 'hover', modeT = 0, vel = 0, tau = 0, speedNow = 0, boost = 0, heading = 0, yawRate = 0; const off = [0, 0], path = [0, 0];      // off wraps for the grid; path is the same travel, never wrapped, for the ribbons
+const sim = { throttle: 0, pitch: 0, roll: 0, yaw: 0, bob: 0, brake: 0, retro: 0, left: 0, right: 0 };
+function setMode(id) { mode = id; modeT = 0; [...$('modes').children].forEach((b, i) => { b.classList.toggle('on', MODES[i][0] === id); b.setAttribute('aria-pressed', MODES[i][0] === id); }); }
+function renderModes() { const box = $('modes'); box.innerHTML = ''; for (const [id, name] of MODES) { const b = document.createElement('button'); b.textContent = name; b.onclick = () => setMode(id); box.appendChild(b); } setMode(mode); }
+function rotAxis(ax, a) { const [x, y, z] = ax, c = Math.cos(a), s = Math.sin(a), t = 1 - c;
+  return [t * x * x + c, t * x * y + s * z, t * x * z - s * y, 0, t * x * y - s * z, t * y * y + c, t * y * z + s * x, 0, t * x * z + s * y, t * y * z - s * x, t * z * z + c, 0, 0, 0, 0, 1]; }
+function motion(t, dt) {      // advances the state; returns what the scene needs
+  modeT += dt; const k = { speed: 0, throttle: 0, pitch: 0, roll: 0, yaw: 0, bob: 0, brake: 0, retro: 0, left: 0, right: 0 }, m = modeT;
+  if (mode === 'hover') { k.bob = 1; k.throttle = .1; }
+  else if (mode === 'cruise') { k.speed = .45; k.throttle = .45; k.bob = .5; }
+  else if (mode === 'accel') { const p = (m % 6) / 6; k.speed = p < .8 ? 1 : 0; k.throttle = p < .8 ? 1 : 0; k.pitch = p < .8 ? .05 * (1 - vel / VMAX) : -.05; k.bob = .3; }
+  else if (mode === 'top') { k.speed = 1; k.throttle = .9; k.bob = .25; k.pitch = .01; }
+  else if (mode === 'turn') { const sn = Math.sin(m * .9), d = Math.abs(sn) > .25 ? Math.sign(sn) : 0; k.speed = .7; k.throttle = .6; k.roll = .42 * d; k.yaw = .16 * d; k.bob = .3; k.left = d > 0 ? 1 : 0; k.right = d < 0 ? 1 : 0; }
+  else if (mode === 'brake') { const p = (m % 5) / 5; k.speed = p < .6 ? .1 : 1; k.throttle = p < .6 ? 0 : 1; k.pitch = p < .6 ? -.06 : .04; k.bob = .3; k.brake = p < .6 ? 1 : 0; }
+  else if (mode === 'retro') { const p = (m % 5) / 5; k.speed = p < .6 ? 0 : 1; k.throttle = p < .6 ? 0 : 1; k.pitch = p < .6 ? -.04 : .04; k.bob = .3; k.retro = p < .6 ? 1 : 0; }
+  const ease = 1 - Math.exp(-dt * 4); for (const key in sim) sim[key] += (k[key] - sim[key]) * ease;
+  const st = model && model.ship.stats && model.ship.stats.base, pace = st && st.AccelerationCurveInterpolationSpeed ? st.AccelerationCurveInterpolationSpeed / .8 : 1;      // quicker ships climb their curve sooner
+  tau += (k.speed - tau) * (1 - Math.exp(-dt * (k.speed > tau ? .9 * pace : 1.6)));      // tau: how far along the acceleration curve
+  boost += (($('oTurbo').checked && TURBO[0] && tau > .02 ? TURBO[0] : 0) - boost) * (1 - Math.exp(-dt * 3));      // Turbo Boost power-up, level 1: one kick of this much speed, held here while the switch is on
+  speedNow = model ? speedOf(model.ship, tau) + boost : 0; vel = VMAX * speedNow / 1500;
+  yawRate += (Math.sign(k.roll) * .55 - yawRate) * ease; heading = (heading + yawRate * dt) % (Math.PI * 2);
+  path[0] -= Math.sin(heading) * vel * dt; path[1] -= Math.cos(heading) * vel * dt;
+  off[0] = (off[0] - Math.sin(heading) * vel * dt) % 4; off[1] = (off[1] - Math.cos(heading) * vel * dt) % 4;
+  const ts = t / 1000, w = p => Math.PI * 2 / p, sh = (vel / VMAX) ** 2;
+  const bobY = sim.bob * (.035 * Math.sin(ts * w(IDLE.height)) + .012 * Math.sin(ts * 2.9)) + sh * .004 * Math.sin(ts * 37);
+  const roll = sim.roll + sim.bob * .02 * Math.sin(ts * w(IDLE.roll)) + sh * .003 * Math.sin(ts * 29);
+  const pitch = sim.pitch + sim.bob * .012 * Math.sin(ts * w(IDLE.pitch) + 1);
+  const pose = mul([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, bobY, 0, 1], mul(rotAxis([0, 1, 0], sim.yaw), mul(rotAxis([0, 0, 1], roll), rotAxis([1, 0, 0], pitch))));
+  return { pose, heading, off, path, throttle: sim.throttle, speed: speedNow, ctl: { speed: tau, brake: sim.brake, retro: sim.retro, left: sim.left, right: sim.right } }; }
+function draw(t) {
+  requestAnimationFrame(draw);
+  const dt = Math.min(.1, (t - lastT) / 1000); lastT = t; if (spin && !(drag && !drag[2])) yaw += dt * .35;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2), w = Math.round(canvas.clientWidth * dpr), h = Math.round(canvas.clientHeight * dpr);
+  if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+  const l = model && model.livery;
+  const wire = $('oWire').checked, mo = motion(t, dt);
+  if (model) { const turbo = $('oTurbo').checked && TURBO.length, top = speedOf(model.ship, 1), up = speedOf(model.ship, 1, 'up'), cv = model.ship.fx && model.ship.fx.curve, full = top + (turbo ? TURBO[0] : 0);
+    $('spd').textContent = Math.round(mo.speed); $('spdBar').style.width = Math.min(100, mo.speed / full * 100).toFixed(1) + '%';
+    const cap = turbo ? 'Speed \u00b7 turbo +' + TURBO[0] + ' \u2192 +' + TURBO[TURBO.length - 1] : 'Speed \u00b7 top ' + Math.round(top) + (Math.round(up) !== Math.round(top) ? ' \u2192 ' + Math.round(up) : '');
+    if ($('spdCap').textContent !== cap) { $('spdCap').textContent = cap;
+      $('speedo').title = turbo ? 'Turbo Boost power-up: TurboPower at level 1, then level 5. The game adds it as a single kick; this viewer holds it while the switch is on. The game files give no unit.'
+        : (cv ? cv.asset : 'No curve') + ' \u00d7 AccelerationCurveMultiplier. Top speed is stock, then upgraded. The game files give no unit.'; } }
+  scene(w, h, yaw, pitch, dist, l, l && coloursOf(l), maskTex, t, $('oFloor').checked && !wire, wire,
+    Object.assign(mo, { bones: model && model.rig && $('oAnim').checked ? rigPose(model.rig, mo.ctl, t / 1000, dt) : null, tex: $('oTex').checked, env: $('oEnv').checked, glow: $('oGlow').checked,
+      pan, vel, ribbon: Math.max(0, Math.min(1, tau * 2 - 1)) * (vel > .5 ? 1 : 0), thrust: $('oThrust').checked, hover: $('oHover').checked, turbo: $('oTurbo').checked, shield: $('oShield').checked }));
+}
+const TW = 480, TH = 300; let thumbFbo = null;
+function thumb(l, C, mask) {      // one preview of the current ship, as a 2D canvas
+  if (!thumbFbo) { const f = gl.createFramebuffer(), tex = gl.createTexture(), rb = gl.createRenderbuffer();
+    gl.bindTexture(gl.TEXTURE_2D, tex); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, TW, TH);
+    gl.bindRenderbuffer(gl.RENDERBUFFER, rb); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, TW, TH);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, rb); thumbFbo = f; }
+  gl.bindFramebuffer(gl.FRAMEBUFFER, thumbFbo);
+  scene(TW, TH, 2.3, .36, 2.25, l, C, mask, 0);
+  const px = new Uint8Array(TW * TH * 4); gl.readPixels(0, 0, TW, TH, gl.RGBA, gl.UNSIGNED_BYTE, px);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  const c = document.createElement('canvas'); c.width = TW; c.height = TH; const x = c.getContext('2d'), img = x.createImageData(TW, TH);
+  for (let y = 0; y < TH; y++) img.data.set(px.subarray((TH - 1 - y) * TW * 4, (TH - y) * TW * 4), y * TW * 4);
+  x.putImageData(img, 0, 0); return c;
+}
+
+// ---------- input ----------
+let drag = null, pan = [0, 0];
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+canvas.addEventListener('dblclick', () => { pan = [0, 0]; });
+canvas.addEventListener('pointerdown', e => { drag = [e.clientX, e.clientY, e.button === 2 || e.shiftKey]; canvas.setPointerCapture(e.pointerId); });
+canvas.addEventListener('pointermove', e => { if (!drag) return;
+  if (drag[2]) { const k = dist * .0019; pan = [Math.max(-3, Math.min(3, pan[0] - (e.clientX - drag[0]) * k)), Math.max(-2, Math.min(2, pan[1] + (e.clientY - drag[1]) * k))]; drag = [e.clientX, e.clientY, true]; return; }
+  yaw -= (e.clientX - drag[0]) * .008; pitch = Math.max(-1.45, Math.min(1.45, pitch + (e.clientY - drag[1]) * .008)); drag = [e.clientX, e.clientY]; });
+canvas.addEventListener('pointerup', () => { drag = null; }); canvas.addEventListener('pointercancel', () => { drag = null; });
+canvas.addEventListener('wheel', e => { e.preventDefault(); dist = Math.max(1.1, Math.min(7, dist * Math.exp(e.deltaY * .0012))); }, { passive: false });
+$('oSpin').onchange = e => { spin = e.target.checked; };
+renderModes();
+addEventListener('keydown', e => { if (e.target.tagName === 'INPUT') return;
+  if ($('about').open) return;
+  if (!$('modal').hidden) { if (e.key === 'Escape') closePicker(); return; }
+  if (e.ctrlKey || e.altKey || e.metaKey) return;
+  const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]; if (!d) return;
+  const side = e.key === 'ArrowLeft' || e.key === 'ArrowRight';
+  if (e.shiftKey) { if (side) select(teamIdx, (cls - 1 + d + 4) % 4 + 1); else select(teamIdx + d, cls); }     // Shift: left/right class, up/down team
+  else if (side) setLivery(liveryIdx + d); else setColour(colourIdx + d);                                      // plain: left/right skin, up/down colour
+  e.preventDefault(); });
+
+// ---------- start ----------
+(function () {
+  if (!gl) return fail('This viewer needs WebGL 2.');
+  if (!TEAMS.length) return fail('No ship data yet. Run "python build.py" in this folder to extract it from your copy of Redout.');
+  try { P = program(VS, FS); BG = program(BG_VS, BG_FS); SH = program(SH_VS, SH_FS); SIL = program(SIL_VS, SIL_FS); THR = program(TH_VS, TH_FS); buildTube(); GR = program(GR_VS, GR_FS); RIB = program(RB_VS, RB_FS); } catch (e) { return fail('Shader error: ' + e.message); }
+  let ti = 0, c = 1; const h = location.hash.slice(1).split('/');
+  if (h[0]) { const i = TEAMS.findIndex(t => t.id === h[0]); if (i >= 0) { ti = i; const s = TEAMS[i].ships.find(s => s.id === h[1]); if (s) c = s.cls; } }
+  if (h[3] && h[3] !== 'default' && PALETTES[+h[3]]) colourIdx = +h[3];
+  select(ti, c).then(() => { if (h[2] && model) { const li = model.ship.liveries.findIndex(l => l.id === h[2]); if (li > 0) setLivery(li); } });
+  requestAnimationFrame(draw);
+})();
+</script>
+</body>
+</html>

@@ -142,7 +142,6 @@
       <label><input type="checkbox" role="switch" id="oEnv" checked> Reflections</label>
       <label><input type="checkbox" role="switch" id="oGlow" checked> Lights &amp; glass</label>
       <label><input type="checkbox" role="switch" id="oThrust" checked> Engine thrust</label>
-      <label><input type="checkbox" role="switch" id="oHover" checked> Hover height</label>
       <label><input type="checkbox" role="switch" id="oTurbo"> Turbo boost</label>
       <label><input type="checkbox" role="switch" id="oAnim" checked> Flaps &amp; turbines</label>
       <label><input type="checkbox" role="switch" id="oShield"> Shield</label>
@@ -749,7 +748,7 @@ function draw(t) {
         : (cv ? cv.asset : 'No curve') + ' \u00d7 AccelerationCurveMultiplier. Top speed is stock, then upgraded. The game files give no unit.'; } }
   scene(w, h, yaw, pitch, dist, l, l && coloursOf(l), maskTex, t, $('oFloor').checked && !wire, wire,
     Object.assign(mo, { bones: model && model.rig && $('oAnim').checked ? rigPose(model.rig, mo.ctl, t / 1000, dt) : null, tex: $('oTex').checked, env: $('oEnv').checked, glow: $('oGlow').checked,
-      pan, vel, ribbon: Math.max(0, Math.min(1, tau * 2 - 1)) * (vel > .5 ? 1 : 0), thrust: $('oThrust').checked, hover: $('oHover').checked, turbo: $('oTurbo').checked, shield: $('oShield').checked }));
+      pan, vel, ribbon: Math.max(0, Math.min(1, tau * 2 - 1)) * (vel > .5 ? 1 : 0), thrust: $('oThrust').checked, hover: false, turbo: $('oTurbo').checked, shield: $('oShield').checked }));
 }
 const TW = 480, TH = 300; let thumbFbo = null;
 function thumb(l, C, mask) {      // one preview of the current ship, as a 2D canvas

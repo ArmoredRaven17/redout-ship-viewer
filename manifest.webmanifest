@@ -1,0 +1,26 @@
+{
+ "name": "Redout ship viewer",
+ "short_name": "Redout ships",
+ "start_url": "./",
+ "display": "standalone",
+ "background_color": "#101218",
+ "theme_color": "#101218",
+ "icons": [
+  {
+   "src": "icon-192.png",
+   "sizes": "192x192",
+   "type": "image/png"
+  },
+  {
+   "src": "icon-512.png",
+   "sizes": "512x512",
+   "type": "image/png"
+  },
+  {
+   "src": "icon-maskable.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "maskable"
+  }
+ ]
+}

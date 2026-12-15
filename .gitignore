@@ -3,6 +3,9 @@
 !/.gitignore
 !/.nojekyll
 !/index.html
+!/icon*.png
+!/manifest.webmanifest
+/icon-options.png
 !/data/
 # DIN Condensed is a commercial ParaType font: not published. The page uses Roboto Bold Condensed instead.
 /data/fonts/dnc47.otf

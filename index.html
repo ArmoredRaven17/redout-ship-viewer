@@ -127,6 +127,22 @@
   #about p { margin:0 0 10px; color:var(--dim); } #about b { color:var(--text); font-weight:400; }
   #about form { text-align:right; margin:4px 0 0; }
   #about button { background:var(--accent); color:var(--ink); padding:6px 14px; text-transform:uppercase; letter-spacing:.1em; font-size:14px; }
+  #msg { position:absolute; left:50%; top:50%; transform:translate(-50%, -50%); max-width:80%; text-align:center; } #msg:empty { display:none; }
+  /* Shown while a ship loads, in the selected team's colour. The class tabs stay above it so another ship can be picked meanwhile. */
+  #load { position:absolute; inset:0; z-index:1; overflow:hidden; display:grid; grid-template-columns:minmax(0, 1fr); align-content:center; justify-items:center; padding:90px 24px 40px; text-align:center;
+    background:linear-gradient(115deg, transparent 58%, rgba(var(--a),.1) 58% 70%, transparent 70% 72%, rgba(var(--a),.2) 72% 74%, transparent 74%), radial-gradient(80% 70% at 50% 48%, rgba(var(--a),.2), transparent 72%), var(--bg);
+    opacity:0; visibility:hidden; transition:opacity .3s, visibility 0s .3s; }
+  #load.on { opacity:1; visibility:visible; transition:none; }
+  #classes { z-index:2; }
+  #load img { height:clamp(90px, 20vh, 170px); max-width:min(320px, 70%); object-fit:contain; margin-bottom:18px; }
+  #load .t { color:var(--dim); font-size:17px; letter-spacing:.2em; text-transform:uppercase; }
+  #load .n { font:400 clamp(38px, 5vw, 76px)/1.05 var(--ui); letter-spacing:.03em; text-transform:uppercase; margin-top:6px; }
+  #load .bar { width:min(340px, 80%); height:8px; margin:22px 0 12px; background:rgba(255,255,255,.09); clip-path:polygon(5px 0, 100% 0, calc(100% - 5px) 100%, 0 100%); }
+  #load .bar i { display:block; height:100%; width:100%; background:var(--accent); transform:scaleX(0); transform-origin:0 50%; transition:transform .25s; }
+  #load .s { color:var(--text); font-size:17px; letter-spacing:.2em; text-transform:uppercase; }
+  #load.on:not(.bad) .s { animation:loadPulse 1.1s ease-in-out infinite alternate; } @keyframes loadPulse { to { opacity:.45; } }
+  #load.bad .bar { visibility:hidden; } #load.bad .s { letter-spacing:.04em; text-transform:none; }
+  @media (prefers-reduced-motion: reduce) { #load, #load .bar i { transition:none; } #load.on:not(.bad) .s { animation:none; } }
   @media (max-width:760px) { #help { display:none; } #speedo b { font-size:40px; } #motion { bottom:64px; max-width:96%; } }
 </style>
 </head>
@@ -164,6 +180,7 @@
       <p><b>AI.</b> The viewer and the scripts that read the game files were written with the help of an AI assistant (Claude, by Anthropic). Where a rendering detail could not be read from the game files it was inferred, so the ships may not match the game exactly.</p>
       <form method="dialog"><button>Close</button></form>
     </dialog>
+    <div id="load" role="status"><img alt=""><div class="t"></div><div class="n"></div><div class="bar"><i></i></div><div class="s"></div></div>
     <div id="msg"></div>
   </main>
 </div>
@@ -482,7 +499,7 @@ function accentFrom(img) {      // strongest colour in the team's logo
   if (!best) return [255, 61, 46]; let rgb = best.slice(0, 3).map(v => v / best[3]); const m = Math.max(...rgb); return rgb.map(v => Math.round(v * Math.min(1.6, 235 / m))); }
 const accents = {};
 function applyAccent(ti) { const t = TEAMS[ti]; const set = a => { document.documentElement.style.setProperty('--accent', `rgb(${a})`); document.documentElement.style.setProperty('--a', a.join(',')); };
-  if (accents[t.id]) return set(accents[t.id]); const im = new Image(); im.onload = () => { accents[t.id] = accentFrom(im); if (teamIdx === ti) set(accents[t.id]); }; im.src = t.logo; }
+  if (accents[t.id]) { if (teamIdx === ti) set(accents[t.id]); return; } const im = new Image(); im.onload = () => { accents[t.id] = accentFrom(im); if (teamIdx === ti) set(accents[t.id]); }; im.src = t.logo; }
 
 function renderTeams() { const el = $('teams'); el.innerHTML = '';
   TEAMS.forEach((t, i) => { const b = document.createElement('button'); b.className = i === teamIdx ? 'on' : '';
@@ -504,7 +521,7 @@ function renderColours() { if (!model) return; const l = model.ship.liveries[liv
 // ---------- skin / colour picker ----------
 let pickToken = 0;
 function closePicker() { pickToken++; $('modal').hidden = true; }
-async function openPicker(kind) { if (!model) return; const token = ++pickToken, ship = model.ship, cur = ship.liveries[liveryIdx];
+async function openPicker(kind) { if (!model || loading) return; const token = ++pickToken, ship = model.ship, cur = ship.liveries[liveryIdx];
   $('mtitle').textContent = kind === 'skin' ? 'Skin' : 'Colour';
   $('msub').textContent = ship.name + ' · ' + (kind === 'skin' ? (colourIdx < 0 ? 'each skin in its default colours' : 'each skin in ' + PALETTES[colourIdx].name) : 'each colour on the ' + cur.name + ' skin');
   const items = kind === 'skin'
@@ -562,21 +579,35 @@ async function setLivery(i) { if (!model) return; const n = model.ship.liveries.
   try { if (!MASKS[l.mask]) await loadScript(`data/masks/${l.mask}.js`); const t = await imageTexture(MASKS[l.mask]);
     if (token !== loadToken || !model || model.ship.id !== shipId) { gl.deleteTexture(t); return; }
     if (maskTex) gl.deleteTexture(maskTex); maskTex = t; model.livery = l; fail('');
-    setHash(); } catch (e) { fail(e.message); } }
+    setHash(); } catch (e) { fail(e.message); return e; } }
 
-async function select(ti, c) { teamIdx = (ti + TEAMS.length) % TEAMS.length; const entry = shipOf(teamIdx, c); cls = entry.cls;
+// ---------- loading screen ----------
+let loading = false, shipToken = 0;      // loading: the model on the canvas is not the selected ship yet, so skin and colour changes wait
+const painted = () => Promise.race([new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))), new Promise(r => setTimeout(r, 250))]);      // the timer covers hidden tabs, which get no frames
+function loadStep(f) { $('load').querySelector('.bar i').style.transform = `scaleX(${f})`; }
+function loadShow(t, entry) { const el = $('load'), q = s => el.querySelector(s); loading = true; el.className = 'on';
+  q('img').src = t.logo; q('.t').textContent = t.name; q('.n').textContent = entry.name; q('.s').textContent = 'Loading...'; loadStep(.06); }
+function loadFail(text) { $('load').className = 'on bad'; $('load').querySelector('.s').textContent = text; }
+function loadHide() { loading = false; $('load').className = ''; }
+
+async function select(ti, c, skin) { teamIdx = (ti + TEAMS.length) % TEAMS.length; const entry = shipOf(teamIdx, c); cls = entry.cls;
+  if (model && !loading && model.ship.id === entry.id) return;      // already on screen
   renderTeams(); renderClasses(); applyAccent(teamIdx);
   const t = TEAMS[teamIdx]; $('logo').src = t.logo; $('team').textContent = t.name; $('name').textContent = entry.name; $('sub').textContent = `Class ${entry.roman}`; showStats(entry);
-  const token = ++loadToken; fail(SHIPS[entry.id] ? '' : 'Loading…');
-  try { if (!SHIPS[entry.id]) await loadScript(`data/${entry.id}.js`); if (token !== loadToken) return;
-    const m = buildModel(SHIPS[entry.id]); m.ao = await imageTexture(SHIPS[entry.id].ao);
+  const token = ++shipToken, t0 = performance.now(); ++loadToken; fail(''); loadShow(t, entry); let m = null;
+  try { await painted(); if (token !== shipToken) return;
+    if (!SHIPS[entry.id]) await loadScript(`data/${entry.id}.js`); if (token !== shipToken) return;
+    loadStep(.5); m = buildModel(SHIPS[entry.id]); m.ao = await imageTexture(SHIPS[entry.id].ao); if (token === shipToken) loadStep(.7);
     for (const x of m.ship.sections) for (const y of x.layers || []) if (!BOLTS[y.tex]) {      // lightning frames, shared by every ship that uses them
       if (!MASKS[y.tex]) await loadScript(`data/masks/${y.tex}.js`); BOLTS[y.tex] = BOLTS[y.tex] || await imageTexture(MASKS[y.tex]);
       if (x.kind === 'cells') { gl.bindTexture(gl.TEXTURE_2D, BOLTS[y.tex]); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT); } }
-    if (token !== loadToken) { freeModel(m); return; }
-    const keep = model && model.livery ? model.livery.name : null; freeModel(model); model = m; if (maskTex) { gl.deleteTexture(maskTex); maskTex = null; }
-    const li = keep ? m.ship.liveries.findIndex(l => l.name === keep) : 0; fail(''); await setLivery(li < 0 ? 0 : li);
-  } catch (e) { fail(e.message + ' (run build.py to create the data)'); } }
+    if (token !== shipToken) { freeModel(m); return; }
+    loadStep(.8); const keep = model && model.livery ? model.livery.name : null; freeModel(model); model = m; m = null; if (maskTex) { gl.deleteTexture(maskTex); maskTex = null; }
+    const li = model.ship.liveries.findIndex(l => skin ? l.id === skin : l.name === keep), err = await setLivery(li < 0 ? 0 : li);
+    if (token !== shipToken) return; if (err) throw err;
+    loadStep(1); await painted(); await new Promise(r => setTimeout(r, Math.max(0, 400 - (performance.now() - t0))));      // a ship already in memory would otherwise only flash the screen
+    if (token === shipToken) loadHide();
+  } catch (e) { freeModel(m); if (token === shipToken) { fail(''); loadFail(e.message + '. Pick a ship to try again.'); } } }
 
 // ---------- drawing ----------
 function scene(w, h, yw, pt, ds, l, C, mask, t, floor, wire, o) {
@@ -782,7 +813,7 @@ addEventListener('keydown', e => { if (e.target.tagName === 'INPUT') return;
   if ($('about').open) return;
   if (!$('modal').hidden) { if (e.key === 'Escape') closePicker(); return; }
   if (e.ctrlKey || e.altKey || e.metaKey) return;
-  const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]; if (!d) return;
+  const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]; if (!d) return; if (loading && !e.shiftKey) return;
   const side = e.key === 'ArrowLeft' || e.key === 'ArrowRight';
   if (e.shiftKey) { if (side) select(teamIdx, (cls - 1 + d + 4) % 4 + 1); else select(teamIdx + d, cls); }     // Shift: left/right class, up/down team
   else if (side) setLivery(liveryIdx + d); else setColour(colourIdx + d);                                      // plain: left/right skin, up/down colour
@@ -796,7 +827,7 @@ addEventListener('keydown', e => { if (e.target.tagName === 'INPUT') return;
   let ti = 0, c = 1; const h = location.hash.slice(1).split('/');
   if (h[0]) { const i = TEAMS.findIndex(t => t.id === h[0]); if (i >= 0) { ti = i; const s = TEAMS[i].ships.find(s => s.id === h[1]); if (s) c = s.cls; } }
   if (h[3] && h[3] !== 'default' && PALETTES[+h[3]]) colourIdx = +h[3];
-  select(ti, c).then(() => { if (h[2] && model) { const li = model.ship.liveries.findIndex(l => l.id === h[2]); if (li > 0) setLivery(li); } });
+  select(ti, c, h[2]); TEAMS.forEach((_, i) => applyAccent(i));      // every team's colour ready before it is picked
   requestAnimationFrame(draw);
 })();
 </script>

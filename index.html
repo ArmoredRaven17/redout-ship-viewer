@@ -128,12 +128,11 @@
   #about form { text-align:right; margin:4px 0 0; }
   #about button { background:var(--accent); color:var(--ink); padding:6px 14px; text-transform:uppercase; letter-spacing:.1em; font-size:14px; }
   #msg { position:absolute; left:50%; top:50%; transform:translate(-50%, -50%); max-width:80%; text-align:center; } #msg:empty { display:none; }
-  /* Shown while a ship loads, in the selected team's colour. The class tabs stay above it so another ship can be picked meanwhile. */
-  #load { position:absolute; inset:0; z-index:1; overflow:hidden; display:grid; grid-template-columns:minmax(0, 1fr); align-content:center; justify-items:center; padding:90px 24px 40px; text-align:center;
-    background:linear-gradient(115deg, transparent 58%, rgba(var(--a),.1) 58% 70%, transparent 70% 72%, rgba(var(--a),.2) 72% 74%, transparent 74%), radial-gradient(80% 70% at 50% 48%, rgba(var(--a),.2), transparent 72%), var(--bg);
+  /* Shown while a ship loads, in the selected team's colour. It covers the whole view, class tabs included. */
+  #load { position:absolute; inset:0; z-index:1; overflow:hidden; display:grid; grid-template-columns:minmax(0, 1fr); align-content:center; justify-items:center; padding:24px; text-align:center;
+    background:radial-gradient(80% 70% at 50% 48%, rgba(var(--a),.2), transparent 72%), var(--bg);
     opacity:0; visibility:hidden; transition:opacity .3s, visibility 0s .3s; }
   #load.on { opacity:1; visibility:visible; transition:none; }
-  #classes { z-index:2; }
   #load img { height:clamp(90px, 20vh, 170px); max-width:min(320px, 70%); object-fit:contain; margin-bottom:18px; }
   #load .t { color:var(--dim); font-size:17px; letter-spacing:.2em; text-transform:uppercase; }
   #load .n { font:400 clamp(38px, 5vw, 76px)/1.05 var(--ui); letter-spacing:.03em; text-transform:uppercase; margin-top:6px; }
